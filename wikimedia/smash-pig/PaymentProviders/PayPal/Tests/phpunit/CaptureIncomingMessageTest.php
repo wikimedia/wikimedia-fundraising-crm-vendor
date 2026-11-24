@@ -7,6 +7,9 @@ use SmashPig\Core\DataStores\PendingDatabase;
 use SmashPig\Core\GlobalConfiguration;
 use SmashPig\Core\Http\EnumValidator;
 use SmashPig\Core\Http\Request;
+use SmashPig\Core\Logging\LogEvent;
+use SmashPig\Core\Logging\LogStreams\ILogStream;
+use SmashPig\Core\Logging\LogStreams\NullLogStream;
 use SmashPig\Core\ProviderConfiguration;
 use SmashPig\CrmLink\Messages\SourceFields;
 use SmashPig\PaymentProviders\PayPal\Job;
@@ -63,6 +66,10 @@ class CaptureIncomingMessageTest extends BaseSmashPigUnitTestCase {
 		parent::setUp();
 		$this->config = Context::get()->getGlobalConfiguration();
 		$this->providerConfig = $this->setProviderConfiguration( 'paypal' );
+		$this->providerConfig->override( [ 'receiver-allowlist' => [
+			'7777777777777', 'EEEEEEEEEEEEE', 'EZ744555UJUW8', 'EZ782AXEUJUW8', 'TWDK67ASD2XXY',
+			'DD555ASDFGASW8', '1234567', 'receiver@organization.org', 'nobody@wikimedia.org',
+		] ] );
 	}
 
 	public function tearDown(): void {
@@ -304,6 +311,97 @@ class CaptureIncomingMessageTest extends BaseSmashPigUnitTestCase {
 			$msg = $this->config->object( "data-store/$queue" )->pop();
 			$this->assertNull( $msg );
 		}
+	}
+
+	private function runExpressCheckoutIpn( array $changes ): ?array {
+		$this->getCurlMock( 'VERIFIED' );
+		$payload = json_decode( file_get_contents( __DIR__ . '/../Data/express_checkout.json' ), true );
+		$this->capture( array_merge( $payload, $changes ) );
+		$job = new Job();
+		$job->payload = $this->config->object( 'data-store/jobs-paypal' )->pop()['payload'];
+		$this->assertTrue( $job->execute() );
+		return $this->config->object( 'data-store/donations' )->pop();
+	}
+
+	public function testDropIpnForOtherReceiver() {
+		$this->assertNull( $this->runExpressCheckoutIpn( [
+			'business' => 'shop@example.com',
+			'receiver_email' => 'shop@example.com',
+			'receiver_id' => 'OTHERMERCHANT1',
+		] ) );
+	}
+
+	/**
+	 * Collect the messages of all info-and-above log events logged after this call
+	 * @return \ArrayObject
+	 */
+	private function captureLogMessages(): \ArrayObject {
+		$messages = new \ArrayObject();
+		$stream = $this->createMock( ILogStream::class );
+		$stream->method( 'processEvent' )->willReturnCallback(
+			static function ( LogEvent $event ) use ( $messages ) {
+				$messages[] = $event->message;
+			}
+		);
+		$this->providerConfig->override( [ 'logging' => [
+			'log-level' => LOG_INFO,
+			'enabled-log-streams' => [ 'capture' ],
+			'log-streams' => [ 'capture' => [ 'class' => NullLogStream::class ] ],
+		] ] );
+		$this->providerConfig->overrideObjectInstance( 'logging/log-streams/capture', $stream );
+		// Re-initialise the Logger so it picks up the capture stream
+		Context::get()->setProviderConfiguration( $this->providerConfig );
+		return $messages;
+	}
+
+	public function testDropAndLogBraintreeIpn() {
+		$messages = $this->captureLogMessages();
+		$this->assertNull( $this->runExpressCheckoutIpn( [ 'custom' => 'B-123456.1' ] ) );
+		$logged = implode( "\n", $messages->getArrayCopy() );
+		$this->assertStringContainsString( 'Dropping Braintree PayPal IPN', $logged );
+		$this->assertStringContainsString( '3N2616476S0123456', $logged );
+		$this->assertStringContainsString( 'B-123456.1', $logged );
+	}
+
+	public function testDropAndLogPendingIpn() {
+		$messages = $this->captureLogMessages();
+		$this->assertNull( $this->runExpressCheckoutIpn( [ 'payment_status' => 'Pending' ] ) );
+		$logged = implode( "\n", $messages->getArrayCopy() );
+		$this->assertStringContainsString( 'Dropping Pending PayPal IPN', $logged );
+		$this->assertStringNotContainsString( 'Dropping Braintree PayPal IPN', $logged );
+		$this->assertStringContainsString( '3N2616476S0123456', $logged );
+	}
+
+	public function testEmptyReceiverAllowlistKeepsIpn() {
+		// A fresh config has the default empty list; override() would merge into the setUp() list.
+		$this->providerConfig = $this->setProviderConfiguration( 'paypal' );
+		$this->getCurlMock( 'VERIFIED' );
+		$payload = json_decode( file_get_contents( __DIR__ . '/../Data/express_checkout.json' ), true );
+		$this->capture( $payload );
+		$job = new Job();
+		$job->payload = $this->config->object( 'data-store/jobs-paypal' )->pop()['payload'];
+		$this->assertFalse( $job->execute() );
+		$this->assertNull( $this->config->object( 'data-store/donations' )->pop() );
+	}
+
+	public function testPendingContactIdOnlyCopiedForSameEmail() {
+		$pending = [
+			'gateway' => 'paypal_ec',
+			'order_id' => '123456.1',
+			'date' => 12345678,
+			'email' => 'nobody@wikimedia.org',
+			'contact_id' => 42,
+			'checksum' => 'abc',
+		];
+		SourceFields::addToMessage( $pending );
+		PendingDatabase::get()->storeMessage( $pending );
+
+		$other = $this->runExpressCheckoutIpn( [ 'payer_email' => 'someone-else@example.org' ] );
+		$this->assertArrayNotHasKey( 'contact_id', $other );
+		$this->assertArrayNotHasKey( 'checksum', $other );
+
+		$same = $this->runExpressCheckoutIpn( [ 'payer_email' => 'Nobody@wikimedia.org' ] );
+		$this->assertSame( 42, $same['contact_id'] );
 	}
 
 	/**
