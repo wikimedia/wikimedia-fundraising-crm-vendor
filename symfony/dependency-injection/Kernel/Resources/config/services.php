@@ -20,6 +20,7 @@ use Symfony\Component\Config\Resource\SelfCheckingResourceChecker;
 use Symfony\Component\Config\ResourceCheckerConfigCacheFactory;
 use Symfony\Component\DependencyInjection\Config\ContainerParametersResourceChecker;
 use Symfony\Component\DependencyInjection\EnvVarProcessor;
+use Symfony\Component\DependencyInjection\Exception\EnvNotFoundException;
 use Symfony\Component\DependencyInjection\Kernel\FileLocator;
 use Symfony\Component\DependencyInjection\Kernel\KernelInterface;
 use Symfony\Component\DependencyInjection\ParameterBag\ContainerBag;
@@ -32,6 +33,7 @@ use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface as ContractsEventDispatcherInterface;
+use Symfony\Contracts\EventDispatcher\ListenerIntrospectionInterface;
 
 return static function (ContainerConfigurator $container) {
     $container->services()
@@ -52,8 +54,11 @@ return static function (ContainerConfigurator $container) {
             ->public()
             ->tag('container.hot_path')
             ->tag('event_dispatcher.dispatcher', ['name' => 'event_dispatcher'])
+            ->tag('kernel.reset', ['method' => 'shutdown', 'on_invalid' => 'ignore', 'on_shutdown' => 'only'])
         ->alias(EventDispatcherInterface::class, 'event_dispatcher')
+            ->deprecate('symfony/dependency-injection', '8.2', 'The "%alias_id%" alias is deprecated, use "'.ContractsEventDispatcherInterface::class.'" instead.')
         ->alias(ContractsEventDispatcherInterface::class, 'event_dispatcher')
+        ->alias(ListenerIntrospectionInterface::class, 'event_dispatcher')
         ->alias(PsrEventDispatcherInterface::class, 'event_dispatcher')
 
         ->set('filesystem', Filesystem::class)
@@ -96,6 +101,7 @@ return static function (ContainerConfigurator $container) {
                 tagged_iterator('container.env_var_loader'),
             ])
             ->tag('container.env_var_processor')
+            ->tag('container.preload', ['class' => EnvNotFoundException::class])
             ->tag('kernel.reset', ['method' => 'reset'])
 
         ->set('clock', Clock::class)

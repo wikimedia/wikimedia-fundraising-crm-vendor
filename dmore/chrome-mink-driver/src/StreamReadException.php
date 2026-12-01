@@ -31,26 +31,17 @@ class StreamReadException extends \Exception
         parent::__construct($message, 0, $previous);
     }
 
-    /**
-     * @return boolean
-     */
-    public function isEof()
+    public function isEof(): ?bool
     {
         return $this->eof;
     }
 
-    /**
-     * @return boolean
-     */
-    public function isTimedOut()
+    public function isTimedOut(): ?bool
     {
         return $this->timed_out;
     }
 
-    /**
-     * @return boolean
-     */
-    public function isBlocked()
+    public function isBlocked(): ?bool
     {
         return $this->blocked;
     }

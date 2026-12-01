@@ -6,6 +6,30 @@ and this project adheres to [Semantic Versioning(https://semver.org/spec/v2.0.0.
 
 ## Unreleased
 
+## 2.9.0 - 2026-11-30
+### Added
+- New `Pdf::getVersion()` method returning the WeasyPrint version number (e.g. `70.0`, usable with `version_compare()`) and `Pdf::getInfo()` method returning the output of `weasyprint --info`, as forward-compatible replacements for the `version` and `info` options removed in 3.0
+- New `getTemporaryFiles()` method returning the paths of the generator's temporary files
+
+### Deprecated
+- The `format` and `resolution` options, no longer supported by WeasyPrint 53+, and the `info` and `version` options, which make WeasyPrint exit without writing a PDF; use `Pdf::getInfo()` and `Pdf::getVersion()`. Enabling them triggers a silenced `E_USER_DEPRECATED`; they are removed in 3.0
+- Direct access to the public `$temporaryFiles` property, which becomes private in 3.0; use `getTemporaryFiles()`
+- `Exception\UnsupportedWeasyPrintVersionException`, which the library never throws, and the protected `Pdf::$optionsWithContentCheck` property; both are removed in 3.0
+
+### Security
+- Create temporary HTML, stylesheet and attachment files exclusively with `0600` permissions, and the `getOutput()` PDF with an owner-only umask, so other local users cannot read them in a shared temporary folder
+- Keep the permissions of an existing output file when it is overwritten; WeasyPrint recreated it with the default permissions, which could make a restricted file world-readable
+- Stop probing `stylesheet` and `attachment` values that use a stream wrapper (`ftp://`, `phar://`, ...) with `is_file()`, which connected to the remote host, or deserialized PHAR metadata on PHP 7.4, before the scheme allow-list applied. Such values are now always treated as inline content unless their scheme is allowed; `file://` URLs and plain paths keep working (GHSA-vmw3-jm66-62px, reported by [@iefken](https://github.com/iefken))
+- Log only the names of the configured environment variables, not their values, which may hold credentials
+
+## 2.8.1 - 2026-11-23
+### Security
+- Fix potential shell-command and argument injection through the deprecated `format` option: `buildCommand()` now shell-escapes its value like every other string option (GHSA-5r93-r643-596r)
+
+## 2.8.0 - 2026-11-23
+### Added
+- Support PHP 8.6
+
 ## 2.7.0 - 2026-06-03
 ### Added
 - Support WeasyPrint 69.0 new `--output-intent` option

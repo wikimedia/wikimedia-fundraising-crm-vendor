@@ -33,6 +33,7 @@ use Symfony\Component\DependencyInjection\Loader\PhpFileLoader;
 use Symfony\Component\DependencyInjection\Loader\YamlFileLoader;
 use Symfony\Component\DependencyInjection\Reference;
 use Symfony\Component\ErrorHandler\DebugClassLoader;
+use Symfony\Component\Filesystem\Exception\IOException;
 use Symfony\Component\Filesystem\Filesystem;
 
 // Help opcache.preload discover always-needed symbols
@@ -47,8 +48,6 @@ class_exists(ConfigCache::class);
  */
 trait KernelTrait
 {
-    private array $bundleClasses = [];
-
     public function getCacheDir(): string
     {
         if (null !== $dir = $_SERVER['APP_CACHE_DIR'] ?? null) {
@@ -102,10 +101,14 @@ trait KernelTrait
             is_file($cachePath)
             && (!$this->debug || is_file($bundlesPath = $this->getBundlesPath()) && filemtime($cachePath) > filemtime($bundlesPath) && $this->isContainerFresh())
         ) {
-            $this->bundles = require $cachePath;
-            $this->bundleClasses = array_map('get_class', $this->bundles);
+            $cached = require $cachePath;
 
-            return;
+            // ignore files dumped by an older version of this trait
+            if (\is_array($cached[1] ?? null)) {
+                [$this->bundleClasses, $this->bundles] = $cached;
+
+                return;
+            }
         }
 
         $this->bundles = [];
@@ -234,7 +237,10 @@ trait KernelTrait
                     restore_error_handler();
 
                     @file_put_contents($buildDir.'/'.$class.'Deprecations.log', serialize(array_values($collectedLogs)));
-                    @file_put_contents($buildDir.'/'.$class.'Compiler.log', null !== $container ? implode("\n", $container->getCompiler()->getLog()) : '');
+                }
+
+                if (null !== $container) {
+                    @file_put_contents($buildDir.'/'.$class.'Compiler.log', implode("\n", $container->getCompiler()->getLog()));
                 }
             }
 
@@ -245,6 +251,10 @@ trait KernelTrait
                 fclose($lock);
             }
         }
+
+        // The builder is often part of reference cycles, so unset() alone doesn't free it
+        unset($container);
+        gc_collect_cycles();
 
         $this->container = require $cachePath;
         $this->container->set('kernel', $this);
@@ -299,11 +309,15 @@ trait KernelTrait
             } elseif (!is_writable($dir)) {
                 throw new \RuntimeException(\sprintf('Unable to write in the "%s" directory (%s).', $name, $dir));
             }
+
+            // Tag the directory so backup tools can skip it; see https://bford.info/cachedir/
+            if (!is_file($tag = $dir.'/CACHEDIR.TAG')) {
+                @file_put_contents($tag, "Signature: 8a477f597d28d172789f06886806bc55\n# This file is a cache directory tag created by Symfony.\n# For information about cache directory tags, see https://bford.info/cachedir/\n");
+            }
         }
 
         $container = $this->getContainerBuilder();
         $container->addObjectResource($this);
-        $container->fileExists($this->getBundlesPath());
         $this->prepareContainer($container);
         $this->registerContainerConfiguration($this->getContainerLoader($container));
 
@@ -315,7 +329,7 @@ trait KernelTrait
      */
     protected function prepareContainer(ContainerBuilder $container): void
     {
-        foreach ($this->bundles as $bundle) {
+        foreach ($this->getBundles() as $bundle) {
             if ($extension = $bundle->getContainerExtension()) {
                 $container->registerExtension($extension);
             }
@@ -327,7 +341,7 @@ trait KernelTrait
             }
         }
 
-        foreach ($this->bundles as $bundle) {
+        foreach ($this->getBundles() as $bundle) {
             $bundle->build($container);
         }
 
@@ -386,26 +400,58 @@ trait KernelTrait
 
         $rootCode = array_pop($content);
         $dir = \dirname($cache->getPath()).'/';
+        $containerDir = \dirname($dir.key($content));
 
         $fs = new Filesystem();
 
-        foreach ($content as $file => $code) {
-            $fs->dumpFile($dir.$file, $code);
-            @chmod($dir.$file, 0o666 & ~umask());
+        // The name of the container directory is a hash of its content, so an existing one is reused, only filling in missing files.
+        // A new one is written under a temporary name then renamed, so that concurrent processes never see it partially written.
+        if (!is_dir($containerDir) && @mkdir($tmpDir = $containerDir.'.'.bin2hex(random_bytes(4)).'.tmp')) {
+            $written = true;
+            foreach ($content as $file => $code) {
+                if (str_starts_with($dir.$file, $containerDir.'/') && \strlen($code) !== @file_put_contents($tmpDir.substr($dir.$file, \strlen($containerDir)), $code)) {
+                    $written = false;
+                    break;
+                }
+            }
+
+            if (!$written || !@rename($tmpDir, $containerDir)) {
+                try {
+                    $fs->remove($tmpDir);
+                } catch (IOException) {
+                }
+            }
         }
-        $legacyFile = \dirname($dir.key($content)).'.legacy';
+
+        foreach ($content as $file => $code) {
+            if (!str_starts_with($dir.$file, $containerDir.'/') || !is_file($dir.$file)) {
+                $fs->dumpFile($dir.$file, $code);
+                @chmod($dir.$file, 0o666 & ~umask());
+            }
+        }
+
+        // Even when the directory is reused, the modification time of the container class must tell when it was dumped
+        @touch($containerDir.'/'.$class.'.php');
+
+        $legacyFile = $containerDir.'.legacy';
         if (is_file($legacyFile)) {
             @unlink($legacyFile);
         }
 
         $cache->write($rootCode, $container->getResources());
 
-        // Dump resolved bundle list so initializeBundles() can skip reflection on next boot
-        $code = "<?php\n\nreturn [\n";
+        // Dump resolved bundle list so initializeBundles() can skip reflection on next boot,
+        // instantiating only the bundles that have something to do at runtime
+        $code = "<?php\n\nreturn [[\n";
+        $runtimeBundles = '';
         foreach ($this->bundleClasses as $name => $bundleClass) {
-            $code .= \sprintf("    %s => new \\%s(),\n", var_export($name, true), $bundleClass);
+            $code .= \sprintf("    %s => %s,\n", var_export($name, true), var_export($bundleClass, true));
+
+            if (!$this->isLazyBundle($bundleClass)) {
+                $runtimeBundles .= \sprintf("    %s => new \\%s(),\n", var_export($name, true), $bundleClass);
+            }
         }
-        $code .= "];\n";
+        $code .= "], [\n".$runtimeBundles."]];\n";
         $fs->dumpFile($this->getEffectiveBuildDir().'/'.$class.'.bundles.php', $code);
     }
 
@@ -546,6 +592,8 @@ trait KernelTrait
     private function registerContainerConfiguration(LoaderInterface $loader): void
     {
         $loader->load(function (ContainerBuilder $container) use ($loader) {
+            $container->fileExists($this->getBundlesPath());
+
             $kernelClass = str_contains(static::class, "@anonymous\0") ? get_parent_class(static::class) : static::class;
 
             if (!$container->hasDefinition('kernel')) {
@@ -599,7 +647,7 @@ trait KernelTrait
         $bundlesMetadata = [];
         $escape = static fn (string $path): string => str_replace('%', '%%', $path);
 
-        foreach ($this->bundles as $name => $bundle) {
+        foreach ($this->getBundles() as $name => $bundle) {
             $bundles[$name] = $bundle::class;
             $bundlesMetadata[$name] = [
                 'path' => $escape($bundle->getPath()),
@@ -704,5 +752,27 @@ trait KernelTrait
             throw new \LogicException(\sprintf('Trying to register two bundles with the same name "%s".', $name));
         }
         $this->bundles[$name] = $bundle;
+    }
+
+    /**
+     * Tells whether a bundle can be instantiated on demand because nothing it declares runs when booting the kernel.
+     *
+     * @param class-string<BundleInterface> $class
+     */
+    private function isLazyBundle(string $class): bool
+    {
+        $r = new \ReflectionClass($class);
+
+        if ($r->hasMethod('__construct') || $r->hasMethod('__destruct')) {
+            return false;
+        }
+
+        foreach (['boot', 'shutdown', 'setContainer'] as $method) {
+            if (AbstractBundle::class !== $r->getMethod($method)->getDeclaringClass()->name) {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

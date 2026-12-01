@@ -4,17 +4,17 @@ namespace DMore\ChromeDriver;
 
 class HttpClient
 {
-    public function get($url)
+    public function get($url): string|bool
     {
         return $this->request($url, 'GET');
     }
 
-    public function put($url)
+    public function put($url): string|bool
     {
         return $this->request($url, 'PUT');
     }
 
-    protected function request($url, $verb)
+    protected function request($url, $verb): string|bool
     {
         $curl = curl_init();
         if ($curl === false) {

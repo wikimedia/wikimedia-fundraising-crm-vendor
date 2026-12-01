@@ -25,22 +25,49 @@ use Symfony\Component\VarExporter\DeepCloner;
  */
 class ResolveInstanceofConditionalsPass implements CompilerPassInterface
 {
+    use LazyTagAttributesTrait;
+
+    /**
+     * @var array<string, list<string>> lowercased canonical type name => rule keys as registered
+     */
+    private array $loadedRuleTypes = [];
+
+    /**
+     * @var array<string, true> rule keys whose type was not loaded when the pass started
+     */
+    private array $unresolvedRuleTypes = [];
+
+    /**
+     * @var array<string, array<string, ChildDefinition>> resolved class name => rules that can match it
+     */
+    private array $matchingRules = [];
+
     public function process(ContainerBuilder $container): void
     {
-        foreach ($container->getAutoconfiguredInstanceof() as $interface => $definition) {
-            if ($definition->getArguments()) {
-                throw new InvalidArgumentException(\sprintf('Autoconfigured instanceof for type "%s" defines arguments but these are not supported and should be removed.', $interface));
+        try {
+            foreach ($container->getAutoconfiguredInstanceof() as $interface => $definition) {
+                if ($definition->getArguments()) {
+                    throw new InvalidArgumentException(\sprintf('Autoconfigured instanceof for type "%s" defines arguments but these are not supported and should be removed.', $interface));
+                }
+
+                if (class_exists($interface, false) || interface_exists($interface, false)) {
+                    $this->loadedRuleTypes[strtolower((new \ReflectionClass($interface))->name)][] = $interface;
+                } else {
+                    $this->unresolvedRuleTypes[$interface] = true;
+                }
             }
-        }
 
-        $tagsToKeep = [];
+            $tagsToKeep = [];
 
-        if ($container->hasParameter('container.behavior_describing_tags')) {
-            $tagsToKeep = $container->getParameter('container.behavior_describing_tags');
-        }
+            if ($container->hasParameter('container.behavior_describing_tags')) {
+                $tagsToKeep = $container->getParameter('container.behavior_describing_tags');
+            }
 
-        foreach ($container->getDefinitions() as $id => $definition) {
-            $container->setDefinition($id, $this->processDefinition($container, $id, $definition, $tagsToKeep));
+            foreach ($container->getDefinitions() as $id => $definition) {
+                $container->setDefinition($id, $this->processDefinition($container, $id, $definition, $tagsToKeep));
+            }
+        } finally {
+            $this->loadedRuleTypes = $this->unresolvedRuleTypes = $this->matchingRules = [];
         }
 
         if ($container->hasParameter('container.behavior_describing_tags')) {
@@ -60,6 +87,7 @@ class ResolveInstanceofConditionalsPass implements CompilerPassInterface
             return $definition;
         }
 
+        $autoconfiguredInstanceof = $this->filterAutoconfigured($container, $class, $autoconfiguredInstanceof);
         $conditionals = $this->mergeConditionals($autoconfiguredInstanceof, $instanceofConditionals, $container);
 
         $definition->setInstanceofConditionals([]);
@@ -130,6 +158,12 @@ class ResolveInstanceofConditionalsPass implements CompilerPassInterface
                 foreach ($tags as $k => $v) {
                     if (null === $definition->getDecoratedService() || $interface === $definition->getClass() || \in_array($k, $tagsToKeep, true)) {
                         foreach ($v as $v) {
+                            if (self::isLazyTagAttributes($v)) {
+                                if (!($r = $container->getReflectionClass($class, false)) || !self::canComputeTagAttributes($r, $v)) {
+                                    continue;
+                                }
+                                $v = self::resolveTagAttributes($v, $class, $k, $interface);
+                            }
                             if ($definition->hasTag($k) && \in_array($v, $definition->getTag($k), true)) {
                                 continue;
                             }
@@ -179,5 +213,44 @@ class ResolveInstanceofConditionalsPass implements CompilerPassInterface
         }
 
         return $conditionals;
+    }
+
+    /**
+     * Narrows the autoconfiguration rules to those that can match the class; rules whose
+     * type is not loaded yet are always kept so that the caller's is_subclass_of() check
+     * decides them (e.g. nonexistent types, late-defined class aliases).
+     */
+    private function filterAutoconfigured(ContainerBuilder $container, string $class, array $autoconfiguredInstanceof): array
+    {
+        if (!$autoconfiguredInstanceof || !$this->loadedRuleTypes) {
+            return $autoconfiguredInstanceof;
+        }
+
+        if (null !== $rules = $this->matchingRules[$class] ?? null) {
+            return $rules;
+        }
+
+        $candidates = $this->unresolvedRuleTypes;
+
+        // a rule keyed by the exact class name applies even when the class doesn't exist
+        if (isset($autoconfiguredInstanceof[$class])) {
+            $candidates[$class] = true;
+        }
+
+        if ($container->getReflectionClass($class, false)) {
+            foreach (class_implements($class) ?: [] as $type) {
+                foreach ($this->loadedRuleTypes[strtolower($type)] ?? [] as $ruleKey) {
+                    $candidates[$ruleKey] = true;
+                }
+            }
+            foreach (class_parents($class) ?: [] as $type) {
+                foreach ($this->loadedRuleTypes[strtolower($type)] ?? [] as $ruleKey) {
+                    $candidates[$ruleKey] = true;
+                }
+            }
+        }
+
+        // array_intersect_key() preserves the registration order of the rules
+        return $this->matchingRules[$class] = array_intersect_key($autoconfiguredInstanceof, $candidates);
     }
 }

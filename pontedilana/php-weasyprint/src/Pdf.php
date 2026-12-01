@@ -10,7 +10,19 @@ namespace Pontedilana\PhpWeasyPrint;
 class Pdf extends AbstractGenerator
 {
     /**
+     * Options removed in 3.0, with what to do instead.
+     */
+    private const DEPRECATED_OPTIONS = [
+        'format' => 'WeasyPrint 53+ only generates PDF, remove it',
+        'resolution' => 'WeasyPrint 53+ only generates PDF, remove it',
+        'info' => 'use Pdf::getInfo() instead',
+        'version' => 'use Pdf::getVersion() instead',
+    ];
+
+    /**
      * @var array<string, string>
+     *
+     * @deprecated since 2.9, removed in 3.0: inline stylesheets always use the .css extension, attachments .temp
      */
     protected array $optionsWithContentCheck = [];
 
@@ -47,9 +59,24 @@ class Pdf extends AbstractGenerator
      */
     public function generate(string $input, string $output, array $options = [], bool $overwrite = false): void
     {
+        foreach ($options as $name => $value) {
+            $this->triggerOptionDeprecation($name, $value);
+        }
+
         $options = $this->handleOptions($this->mergeOptions($options));
 
         parent::generate($input, $output, $options, $overwrite);
+    }
+
+    /**
+     * {@inheritdoc}
+     */
+    public function setOption(string $name, $value): self
+    {
+        $this->triggerOptionDeprecation($name, $value);
+        parent::setOption($name, $value);
+
+        return $this;
     }
 
     public function setTimeout(?int $timeout): self
@@ -66,6 +93,51 @@ class Pdf extends AbstractGenerator
         $this->setOption('timeout', null);
 
         return $this;
+    }
+
+    /**
+     * Returns the WeasyPrint version number, e.g. "70.0", in a form suitable
+     * for version_compare().
+     *
+     * @throws \RuntimeException if the binary is not executable, the process fails or its output holds no version number
+     */
+    public function getVersion(): string
+    {
+        $output = $this->getBinaryOutput('--version');
+        if (1 !== \preg_match('/\d+\.\d+\S*/', $output, $matches)) {
+            throw new \RuntimeException(\sprintf("Could not read the WeasyPrint version from '%s'.", $output));
+        }
+
+        return $matches[0];
+    }
+
+    /**
+     * Returns the output of `weasyprint --info`: system, WeasyPrint, Python and
+     * library versions, one per line.
+     *
+     * @throws \RuntimeException if the binary is not executable or the process fails
+     */
+    public function getInfo(): string
+    {
+        return $this->getBinaryOutput('--info');
+    }
+
+    /**
+     * Runs the binary with a flag that prints information and exits without
+     * generating a document.
+     */
+    private function getBinaryOutput(string $flag): string
+    {
+        $binary = $this->getBinary();
+        if (null === $binary) {
+            throw new \LogicException('You must define a binary prior to conversion.');
+        }
+
+        $command = $this->getEscapedBinary($binary) . ' ' . $flag;
+        [$status, $stdout, $stderr] = $this->executeCommand($command);
+        $this->checkProcessStatus($status, $stdout, $stderr, $command);
+
+        return \trim($stdout);
     }
 
     /**
@@ -106,7 +178,10 @@ class Pdf extends AbstractGenerator
 
         $returnOptions = [];
         foreach ($value as $item) {
-            $saveToTempFile = !$this->isFile($item) && !$this->isOptionUrl($item);
+            // is_file() on a stream wrapper reaches the network (ftp://) or deserializes PHAR metadata
+            // on PHP < 8 (phar://) before the scheme allow-list applies: only plain paths and file:// URLs are probed.
+            $isWrapper = \is_string($item) && false !== \strpos($item, '://') && 0 !== \stripos($item, 'file://');
+            $saveToTempFile = ($isWrapper || !$this->isFile($item)) && !$this->isOptionUrl($item);
             $fetchUrlContent = 'attachment' === $option && $this->isOptionUrl($item);
             if ($saveToTempFile || $fetchUrlContent) {
                 $fileContent = $fetchUrlContent ? \file_get_contents($item) : $item;
@@ -165,11 +240,11 @@ class Pdf extends AbstractGenerator
             'allowed-protocols' => null, // added in WeasyPrint 67.0
             'attachment-relationship' => null, // added in WeasyPrint 68.0
             'xmp-metadata' => null, // added in WeasyPrint 68.0
-            'info' => null,
+            'info' => null, // deprecated since 2.9, use getInfo()
             'quiet' => null,
             'verbose' => null,
             'debug' => null,
-            'version' => null,
+            'version' => null, // deprecated since 2.9, use getVersion()
             'no-http-redirects' => null,
             'fail-on-http-errors' => null,
             // Deprecated
@@ -207,9 +282,6 @@ class Pdf extends AbstractGenerator
                 }
             } else {
                 switch ($key) {
-                    case 'format':
-                        $command .= ' --' . $key . ' ' . $option;
-                        break;
                     case 'dpi':
                     case 'jpeg-quality':
                     case 'resolution':
@@ -224,6 +296,21 @@ class Pdf extends AbstractGenerator
         }
 
         return $command . (' ' . \escapeshellarg($input) . ' ' . \escapeshellarg($output));
+    }
+
+    /**
+     * Triggers a silenced deprecation, like Symfony, when a removed option is enabled:
+     * an unsilenced one would break applications whose error handler throws.
+     *
+     * @param mixed $value
+     */
+    private function triggerOptionDeprecation(string $name, $value): void
+    {
+        if (null === $value || false === $value || !isset(self::DEPRECATED_OPTIONS[$name])) {
+            return;
+        }
+
+        @\trigger_error(\sprintf('Since pontedilana/php-weasyprint 2.9: the "%s" option is deprecated and will be removed in 3.0, %s.', $name, self::DEPRECATED_OPTIONS[$name]), \E_USER_DEPRECATED);
     }
 
     private function setOptionsWithContentCheck(): void

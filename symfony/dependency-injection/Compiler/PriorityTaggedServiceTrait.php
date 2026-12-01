@@ -14,7 +14,6 @@ namespace Symfony\Component\DependencyInjection\Compiler;
 use Symfony\Component\DependencyInjection\Argument\TaggedIteratorArgument;
 use Symfony\Component\DependencyInjection\Attribute\AsTaggedItem;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
-use Symfony\Component\DependencyInjection\Exception\InvalidArgumentException;
 use Symfony\Component\DependencyInjection\Reference;
 use Symfony\Component\DependencyInjection\TypedReference;
 
@@ -52,6 +51,8 @@ trait PriorityTaggedServiceTrait
 
         $parameterBag = $container->getParameterBag();
         $services = [];
+        $constrained = false;
+        $classById = [];
 
         foreach ($container->findTaggedServiceIds($tagName, true) as $serviceId => $attributes) {
             if (\in_array($serviceId, $exclude, true)) {
@@ -60,10 +61,13 @@ trait PriorityTaggedServiceTrait
 
             $defaultPriority = $defaultAttributePriority = null;
             $defaultIndex = $defaultAttributeIndex = null;
+            $attributeConstraints = [];
+            $firstAttribute = true;
             $indexes = [];
             $definition = $container->getDefinition($serviceId);
             $class = $definition->getClass();
             $class = $container->getParameterBag()->resolveValue($class) ?: null;
+            $classById[$serviceId] = $class;
             $reflector = null !== $class ? $container->getReflectionClass($class) : null;
             $phpAttributes = $definition->isAutoconfigured() && !$definition->hasTag('container.ignore_attributes') ? $reflector?->getAttributes(AsTaggedItem::class) : [];
 
@@ -71,12 +75,17 @@ trait PriorityTaggedServiceTrait
                 $attribute = $attribute->newInstance();
                 $phpAttributes[$i] = [
                     'priority' => $attribute->priority,
+                    'before' => $attribute->before,
+                    'after' => $attribute->after,
                     $indexAttribute ?? '' => $attribute->index,
                 ];
-                if (null === $defaultAttributePriority) {
-                    $defaultAttributePriority = $attribute->priority ?? 0;
+                if ($firstAttribute) {
+                    $firstAttribute = false;
+                    $defaultAttributePriority = $attribute->priority;
                     $defaultAttributeIndex = $attribute->index;
                 }
+                $attributeConstraints['before'] ??= $attribute->before;
+                $attributeConstraints['after'] ??= $attribute->after;
             }
             if (1 >= \count($phpAttributes)) {
                 $phpAttributes = [];
@@ -111,10 +120,22 @@ trait PriorityTaggedServiceTrait
                         $defaultPriority = PriorityTaggedServiceUtil::getDefault($serviceId, $innerReflector, $defaultPriorityMethod, $tagName, 'priority');
                     }
                 }
-                $priority ??= $defaultPriority ??= 0;
+                // null stays null: a service that declared no priority is placed by its "before"/"after" constraints
+                $declaredPriority = $priority ?? $defaultPriority;
+                $priority = $declaredPriority ?? 0;
+
+                $entryConstraints = [];
+                foreach (['before', 'after'] as $direction) {
+                    $targets = \array_key_exists($direction, $attribute) ? $attribute[$direction] : ($attributeConstraints[$direction] ?? null);
+
+                    if ($targets = (array) ($targets ?? [])) {
+                        $entryConstraints[$direction] = $targets;
+                        $constrained = true;
+                    }
+                }
 
                 if (null === $indexAttribute && !$defaultIndexMethod && !$needsIndexes) {
-                    $services[] = [$priority, $i, null, $serviceId, null];
+                    $services[] = [$priority, $i, null, $serviceId, null, $entryConstraints, $declaredPriority];
                     continue 2;
                 }
 
@@ -140,11 +161,15 @@ trait PriorityTaggedServiceTrait
                 }
                 $indexes[$index] = true;
 
-                $services[] = [$priority, $i, $index, $serviceId, $class];
+                $services[] = [$priority, $i, $index, $serviceId, $class, $entryConstraints, $declaredPriority];
             }
         }
 
         uasort($services, static fn ($a, $b) => $b[0] <=> $a[0] ?: $a[1] <=> $b[1]);
+
+        if ($constrained) {
+            $services = PriorityTaggedServiceUtil::applyConstraints($services, $classById, $tagName);
+        }
 
         $refs = [];
         foreach ($services as [, , $index, $serviceId, $class]) {
@@ -162,57 +187,5 @@ trait PriorityTaggedServiceTrait
         }
 
         return $refs;
-    }
-}
-
-/**
- * @internal
- */
-class PriorityTaggedServiceUtil
-{
-    public static function getDefault(string $serviceId, \ReflectionClass $r, string $defaultMethod, string $tagName, ?string $indexAttribute): string|int|null
-    {
-        if ($r->isInterface() || !$r->hasMethod($defaultMethod)) {
-            return null;
-        }
-
-        $class = $r->name;
-
-        if (null !== $indexAttribute) {
-            $service = $class !== $serviceId ? \sprintf('service "%s"', $serviceId) : 'on the corresponding service';
-            $message = [\sprintf('Either method "%s::%s()" should ', $class, $defaultMethod), \sprintf(' or tag "%s" on %s is missing attribute "%s".', $tagName, $service, $indexAttribute)];
-        } else {
-            $message = [\sprintf('Method "%s::%s()" should ', $class, $defaultMethod), '.'];
-        }
-
-        if (!($rm = $r->getMethod($defaultMethod))->isStatic()) {
-            throw new InvalidArgumentException(implode('be static', $message));
-        }
-
-        if (!$rm->isPublic()) {
-            throw new InvalidArgumentException(implode('be public', $message));
-        }
-
-        trigger_deprecation('symfony/dependency-injection', '8.1', 'Calling "%s::%s()" to get the "%s" index is deprecated, use the #[AsTaggedItem] attribute instead.', $class, $defaultMethod, $indexAttribute);
-
-        $default = $rm->invoke(null);
-
-        if ('priority' === $indexAttribute) {
-            if (!\is_int($default)) {
-                throw new InvalidArgumentException(implode(\sprintf('return int (got "%s")', get_debug_type($default)), $message));
-            }
-
-            return $default;
-        }
-
-        if (\is_int($default)) {
-            $default = (string) $default;
-        }
-
-        if (!\is_string($default)) {
-            throw new InvalidArgumentException(implode(\sprintf('return string|int (got "%s")', get_debug_type($default)), $message));
-        }
-
-        return $default;
     }
 }

@@ -48,7 +48,7 @@ abstract class DevToolsConnection
      * @return bool
      * @deprecated since 2.8.0 this method has always returned false and is not considered useful
      */
-    public function canDevToolsConnectionBeEstablished()
+    public function canDevToolsConnectionBeEstablished(): bool
     {
         // Since 2.8.0 this has always returned false, as the `url` injected into `ChromePage` is the *websocket url*
         // and not the base url of the JSON API - so adding `/json/version` to the URL has always resulted in a 404.
@@ -100,15 +100,21 @@ abstract class DevToolsConnection
      * Send a command to the client, return result.
      *
      * @param string $command
-     * @return null|string|string[][]
+     * @param string|null $sessionId Scope the command to a CDP session
+     *   obtained from Target.attachToTarget (flatten: true), e.g. to run a
+     *   command directly inside a cross-origin iframe's own target instead
+     *   of the top-level page's.
      * @throws \Exception
      */
-    public function send($command, array $parameters = []): array
+    public function send($command, array $parameters = [], $sessionId = null): array
     {
         $payload['id'] = $this->command_id++;
         $payload['method'] = $command;
         if (!empty($parameters)) {
             $payload['params'] = $parameters;
+        }
+        if ($sessionId !== null) {
+            $payload['sessionId'] = $sessionId;
         }
 
         $this->client->text(json_encode($payload));
@@ -145,7 +151,7 @@ abstract class DevToolsConnection
      * @throws ExceptionInterface
      * @throws DriverException
      */
-    protected function waitFor(callable $is_ready)
+    protected function waitFor(callable $is_ready): mixed
     {
         $data = [];
         while (true) {

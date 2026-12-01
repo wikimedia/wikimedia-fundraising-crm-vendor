@@ -138,7 +138,7 @@ class ChromeBrowser extends DevToolsConnection
     /**
      * @return bool
      */
-    public function isHeadless()
+    public function isHeadless(): bool
     {
         return $this->headless;
     }
@@ -146,7 +146,7 @@ class ChromeBrowser extends DevToolsConnection
     /**
      * @return string
      */
-    public function getVersion()
+    public function getVersion(): string
     {
         return $this->version;
     }

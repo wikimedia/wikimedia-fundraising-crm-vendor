@@ -21,8 +21,12 @@ use Symfony\Component\Config\ResourceCheckerInterface;
 use Symfony\Component\DependencyInjection\ChildDefinition;
 use Symfony\Component\DependencyInjection\Compiler\AddBehaviorDescribingTagsPass;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
+use Symfony\Component\DependencyInjection\Compiler\ExtensionConfigTrees;
+use Symfony\Component\DependencyInjection\Compiler\JsonSchemaConfigDumpPass;
 use Symfony\Component\DependencyInjection\Compiler\PassConfig;
+use Symfony\Component\DependencyInjection\Compiler\PhpConfigReferenceDumpPass;
 use Symfony\Component\DependencyInjection\Compiler\ResettableServicePass;
+use Symfony\Component\DependencyInjection\Container;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\EnvVarLoaderInterface;
 use Symfony\Component\DependencyInjection\EnvVarProcessorInterface;
@@ -31,12 +35,15 @@ use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigura
 use Symfony\Component\DependencyInjection\Reference;
 use Symfony\Component\DependencyInjection\ServiceLocator;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
+use Symfony\Component\EventDispatcher\DependencyInjection\CompileListenersPass;
 use Symfony\Component\EventDispatcher\DependencyInjection\RegisterListenersPass;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface as ContractsEventDispatcherInterface;
+use Symfony\Contracts\EventDispatcher\ListenerIntrospectionInterface;
 use Symfony\Contracts\Service\ResetInterface;
 use Symfony\Contracts\Service\ServiceSubscriberInterface;
+use Symfony\Contracts\Service\ShutdownInterface;
 
 /**
  * Provides core DI infrastructure services (event dispatcher, filesystem, clock, etc.).
@@ -53,6 +60,9 @@ class ServicesBundle extends AbstractBundle
         if (class_exists(RegisterListenersPass::class)) {
             $container->addCompilerPass(new RegisterListenersPass(), PassConfig::TYPE_BEFORE_REMOVING);
         }
+        if (class_exists(CompileListenersPass::class)) {
+            $container->addCompilerPass(new CompileListenersPass(), PassConfig::TYPE_AFTER_REMOVING);
+        }
         // Must run before ResolveInstanceofConditionalsPass which consumes and removes the parameter
         $container->addCompilerPass(new AddBehaviorDescribingTagsPass([
             'container.do_not_inline',
@@ -63,6 +73,14 @@ class ServicesBundle extends AbstractBundle
             'kernel.reset',
         ]), PassConfig::TYPE_BEFORE_OPTIMIZATION, 200);
         $container->addCompilerPass(new ResettableServicePass(), PassConfig::TYPE_BEFORE_OPTIMIZATION, -32);
+
+        if ($container->hasParameter('kernel.debug') && $container->getParameter('kernel.debug') && $container->hasParameter('.kernel.config_dir') && $container->hasParameter('.kernel.bundles_definition')) {
+            $configTrees = new ExtensionConfigTrees($container->getParameter('.kernel.bundles_definition'));
+            $container->addCompilerPass(new PhpConfigReferenceDumpPass($container->getParameter('.kernel.config_dir').'/reference.php', $configTrees));
+            $container->addCompilerPass(new JsonSchemaConfigDumpPass($container->getParameter('.kernel.config_dir').'/schema.json', $configTrees));
+            // releases the trees once both passes used them
+            $container->addCompilerPass($configTrees);
+        }
     }
 
     public function loadExtension(array $config, ContainerConfigurator $configurator, ContainerBuilder $container): void
@@ -82,7 +100,7 @@ class ServicesBundle extends AbstractBundle
         $container->registerForAutoconfiguration(EventDispatcherInterface::class)
             ->addTag('event_dispatcher.dispatcher');
         $container->registerForAutoconfiguration(ResetInterface::class)
-            ->addTag('kernel.reset', ['method' => 'reset']);
+            ->addTag('kernel.reset', [static fn (string $class) => ['method' => 'reset', 'on_shutdown' => is_a($class, Container::class, true) || is_a($class, ShutdownInterface::class, true) ? 'flag' : null]]);
         $container->registerForAutoconfiguration(ServiceSubscriberInterface::class)
             ->addTag('container.service_subscriber');
         $container->registerForAutoconfiguration(EventSubscriberInterface::class)
@@ -114,6 +132,7 @@ class ServicesBundle extends AbstractBundle
             $container->removeDefinition('event_dispatcher');
             $container->removeAlias(EventDispatcherInterface::class);
             $container->removeAlias(ContractsEventDispatcherInterface::class);
+            $container->removeAlias(ListenerIntrospectionInterface::class);
             $container->removeAlias(PsrEventDispatcherInterface::class);
         }
 

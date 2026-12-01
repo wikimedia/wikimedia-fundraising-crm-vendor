@@ -71,11 +71,20 @@ final class RegisterAutoconfigureAttributesPass implements CompilerPassInterface
 
         self::$registerForAutoconfiguration = static function (ContainerBuilder $container, \ReflectionClass $class, \ReflectionAttribute $attribute) use ($parseDefinitions, $yamlLoader) {
             $attribute = (array) $attribute->newInstance();
+            $closureTags = [];
 
             foreach (['tags', 'resourceTags'] as $type) {
                 foreach ($attribute[$type] ?? [] as $i => $tag) {
                     if (\is_array($tag) && [0] === array_keys($tag)) {
-                        $attribute[$type][$i] = [$class->name => $tag[0]];
+                        $tag = $attribute[$type][$i] = [$class->name => $tag[0]];
+                    }
+
+                    // A closure attribute-set cannot be expressed in YAML and must not go
+                    // through the loader below; it is resolved per concrete class later, in
+                    // ResolveInstanceofConditionalsPass.
+                    if (\is_array($tag) && 1 === \count($tag) && current($tag) instanceof \Closure) {
+                        $closureTags[] = [$type, key($tag), current($tag)];
+                        unset($attribute[$type][$i]);
                     }
                 }
             }
@@ -96,6 +105,16 @@ final class RegisterAutoconfigureAttributesPass implements CompilerPassInterface
                 $class->getFileName(),
                 false
             );
+
+            // The closure is wrapped in an array so addTag() keeps an array attribute-set;
+            // ResolveInstanceofConditionalsPass unwraps and resolves it per concrete class.
+            foreach ($closureTags as [$type, $name, $closure]) {
+                $abstract = $container->registerForAutoconfiguration($class->name);
+                match ($type) {
+                    'tags' => $abstract->addTag($name, [$closure]),
+                    'resourceTags' => $abstract->addResourceTag($name, [$closure]),
+                };
+            }
         };
 
         (self::$registerForAutoconfiguration)($container, $class, $attribute);

@@ -26,7 +26,11 @@ abstract class AbstractGenerator implements GeneratorInterface, LoggerAwareInter
 
     protected const WINDOWS_LOCAL_FILENAME_REGEX = '/^[a-z]:(?:[\\\\\/]?(?:[\w\s!#()-]+|[\.]{1,2})+)*[\\\\\/]?/i';
 
-    /** @var list<string> */
+    /**
+     * @var list<string>
+     *
+     * @deprecated since 2.9, the property becomes private in 3.0; read it with getTemporaryFiles()
+     */
     public array $temporaryFiles = [];
     protected ?string $temporaryFolder = null;
     private LoggerInterface $logger;
@@ -91,20 +95,34 @@ abstract class AbstractGenerator implements GeneratorInterface, LoggerAwareInter
      */
     public function generate(string $input, string $output, array $options = [], bool $overwrite = false): void
     {
+        // prepareOutput() deletes the file to overwrite: WeasyPrint recreates it with these permissions.
+        // The scheme check comes first, so fileperms() never reaches a stream wrapper such as phar://.
+        $permissions = $overwrite && $this->isProtocolAllowed($output) && $this->isFile($output) ? @\fileperms($output) : false;
+
         $this->prepareOutput($output, $overwrite);
 
         $command = $this->getCommand($input, $output, $options);
 
         $this->logger->info(\sprintf('Generate from file(s) "%s" to file "%s".', $input, $output), [
             'command' => $command,
-            'env' => $this->env,
+            // Names only: values may hold credentials.
+            'env' => null !== $this->env ? \array_keys($this->env) : null,
             'timeout' => $this->timeout,
         ]);
 
         $status = null;
         $stdout = $stderr = '';
         try {
-            [$status, $stdout, $stderr] = $this->executeCommand($command);
+            // shortcut: umask() is process-wide, so on a threaded (ZTS) server it also applies to other requests during the call.
+            // Execute bits stay unmasked: directories WeasyPrint creates meanwhile (e.g. font caches) must remain traversable.
+            $umask = false !== $permissions ? \umask(~$permissions & 0666) : null;
+            try {
+                [$status, $stdout, $stderr] = $this->executeCommand($command);
+            } finally {
+                if (null !== $umask) {
+                    \umask($umask);
+                }
+            }
             $this->checkProcessStatus($status, $stdout, $stderr, $command);
             $this->checkOutput($output, $command);
         } catch (\Exception $e) {
@@ -142,7 +160,14 @@ abstract class AbstractGenerator implements GeneratorInterface, LoggerAwareInter
     {
         $filename = $this->createTemporaryFile(null, $this->getDefaultExtension());
 
-        $this->generate($input, $filename, $options);
+        // WeasyPrint creates this file itself and inherits the umask: owner-only in the shared temporary folder.
+        // shortcut: umask() is process-wide, so on a threaded (ZTS) server it also applies to other requests during the call.
+        $umask = \umask(0077);
+        try {
+            $this->generate($input, $filename, $options);
+        } finally {
+            \umask($umask);
+        }
 
         return $this->getFileContents($filename);
     }
@@ -201,6 +226,8 @@ abstract class AbstractGenerator implements GeneratorInterface, LoggerAwareInter
      * Validating before escaping prevents shell-command injection through an
      * attacker-controlled binary string.
      *
+     * In 3.0 the executable check moves to checkBinary(): override that one to skip it.
+     *
      * @throws \RuntimeException if the binary is not an executable file
      */
     protected function getEscapedBinary(string $binary): string
@@ -215,6 +242,10 @@ abstract class AbstractGenerator implements GeneratorInterface, LoggerAwareInter
     /**
      * Executes the given command via shell and returns the complete output as
      * a string.
+     *
+     * In 3.0 the command runs without a shell: this method receives a list<string>
+     * of arguments, and the executed arguments come from buildCommandArray()
+     * instead of getCommand()/buildCommand(), which only build the log string.
      *
      * @return array{int|null, string, string} [status, stdout, stderr]
      */
@@ -354,6 +385,16 @@ abstract class AbstractGenerator implements GeneratorInterface, LoggerAwareInter
     }
 
     /**
+     * Returns the paths of the temporary files created by this generator.
+     *
+     * @return list<string>
+     */
+    public function getTemporaryFiles(): array
+    {
+        return $this->temporaryFiles;
+    }
+
+    /**
      * Removes all temporary files.
      */
     public function removeTemporaryFiles(): void
@@ -422,7 +463,20 @@ abstract class AbstractGenerator implements GeneratorInterface, LoggerAwareInter
         }
 
         if (null !== $content) {
-            \file_put_contents($filename, $content);
+            // Created exclusively and owner-only: the temporary folder is usually shared with other local users.
+            $handle = @\fopen($filename, 'xb');
+            if (false === $handle) {
+                throw new \RuntimeException(\sprintf("Unable to create the temporary file '%s'.", $filename));
+            }
+            $this->temporaryFiles[] = $filename;
+            @\chmod($filename, 0600);
+            $written = \fwrite($handle, $content);
+            \fclose($handle);
+            if (\strlen($content) !== $written) {
+                throw new \RuntimeException(\sprintf("Unable to write the temporary file '%s'.", $filename));
+            }
+
+            return $filename;
         }
 
         $this->temporaryFiles[] = $filename;

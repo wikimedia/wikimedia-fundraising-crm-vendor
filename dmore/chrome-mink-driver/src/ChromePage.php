@@ -94,7 +94,7 @@ class ChromePage extends DevToolsConnection
      *
      * @throws \Exception
      */
-    public function reload()
+    public function reload(): void
     {
         $this->response = null;
         $this->page_ready = false;
@@ -106,7 +106,7 @@ class ChromePage extends DevToolsConnection
      *
      * @throws DriverException
      */
-    public function waitForLoad()
+    public function waitForLoad(): void
     {
         if (!$this->page_ready) {
             try {
@@ -126,7 +126,7 @@ class ChromePage extends DevToolsConnection
      * @throws ExceptionInterface
      * @throws DriverException
      */
-    public function getResponse()
+    public function getResponse(): ?array
     {
         $this->waitForHttpResponse();
         return $this->response;
@@ -168,7 +168,7 @@ class ChromePage extends DevToolsConnection
     /**
      * Clear the stored console messages.
      */
-    public function clearConsoleMessages()
+    public function clearConsoleMessages(): void
     {
         $this->console_messages = [];
     }
@@ -179,7 +179,7 @@ class ChromePage extends DevToolsConnection
      * @throws ExceptionInterface
      * @throws DriverException
      */
-    private function waitForHttpResponse()
+    private function waitForHttpResponse(): void
     {
         if (null === $this->response) {
             $parameters = ['expression' => 'document.readyState == "complete"'];

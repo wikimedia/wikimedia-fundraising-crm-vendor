@@ -63,6 +63,19 @@ class ChromeDriver extends CoreDriver
     private $document = 'document';
 
     /**
+     * @var string|null Chrome DevTools Protocol session ID
+     *
+     * Current iframe's target, when switchToIFrame() can resolve one.
+     *
+     * Lets runScript() execute inside a cross-origin iframe via
+     * Target.attachToTarget.
+     *
+     * Null means "run in the top-level page" (or, in the same-origin case,
+     * switchToIFrame() fell back to contentWindow.document approach).
+     */
+    private $iframe_session_id = null;
+
+    /**
      * @var int How many milliseconds we should wait for DOM to be ready after each action/transition.
      */
     private $domWaitTimeout;
@@ -155,7 +168,7 @@ class ChromeDriver extends CoreDriver
     /**
      * @throws \RuntimeException If Chrome version URL fetch fails
      */
-    public function start()
+    public function start(): void
     {
         $this->browser = $this->createBrowser();
         $this->browser->connect();
@@ -185,7 +198,7 @@ class ChromeDriver extends CoreDriver
      *
      * @return bool
      */
-    public function isStarted()
+    public function isStarted(): bool
     {
         return $this->is_started;
     }
@@ -193,7 +206,7 @@ class ChromeDriver extends CoreDriver
     /**
      * Ensure the driver is started.
      */
-    public function ensureStarted()
+    public function ensureStarted(): void
     {
         if (!$this->isStarted()) {
             $this->start();
@@ -212,7 +225,7 @@ class ChromeDriver extends CoreDriver
      * implementations are free to handle it silently or to fail with an
      * exception.
      */
-    public function stop()
+    public function stop(): void
     {
         try {
             $this->reset();
@@ -248,10 +261,11 @@ class ChromeDriver extends CoreDriver
      *
      * Calling reset on a stopped driver is an undefined behavior.
      */
-    public function reset()
+    public function reset(): void
     {
         $this->ensureStarted();
         $this->document = 'document';
+        $this->detachIframeSession();
 
         // If we've hit a connection exception already, do not throw a new
         // handshake exception trying to delete cookies etc.
@@ -332,11 +346,12 @@ class ChromeDriver extends CoreDriver
      * @throws \Behat\Mink\Exception\DriverException
      *   When the operation cannot be done
      */
-    public function visit($url)
+    public function visit($url): void
     {
         $this->ensureStarted();
         $this->page->visit($url);
         $this->document = 'document';
+        $this->detachIframeSession();
         $this->page->waitForLoad();
         $this->waitForDom();
     }
@@ -344,15 +359,17 @@ class ChromeDriver extends CoreDriver
     /**
      * Returns current URL address.
      *
+     * Will be URL of top-level page even when an iframe is selected.
+     *
      * @return string
      *
      * @throws \Behat\Mink\Exception\DriverException
      *   When the operation cannot be done
      */
-    public function getCurrentUrl()
+    public function getCurrentUrl(): string
     {
         $this->waitForDom();
-        return $this->evaluateScript('window.location.href');
+        return $this->evaluateScriptInTopLevelPage('window.location.href');
     }
 
     /**
@@ -361,7 +378,7 @@ class ChromeDriver extends CoreDriver
      * @throws \Behat\Mink\Exception\DriverException
      *   When the operation cannot be done
      */
-    public function reload()
+    public function reload(): void
     {
         $this->page->reload();
         $this->page->waitForLoad();
@@ -373,7 +390,7 @@ class ChromeDriver extends CoreDriver
      * @throws \Behat\Mink\Exception\DriverException
      *   When the operation cannot be done
      */
-    public function forward()
+    public function forward(): void
     {
         $this->runScript('window.history.forward()');
         $this->waitForDom();
@@ -386,7 +403,7 @@ class ChromeDriver extends CoreDriver
      * @throws \Behat\Mink\Exception\DriverException
      *   When the operation cannot be done
      */
-    public function back()
+    public function back(): void
     {
         $this->runScript('window.history.back()');
         $this->waitForDom();
@@ -396,7 +413,7 @@ class ChromeDriver extends CoreDriver
     /**
      * {@inheritdoc}
      */
-    public function setBasicAuth($user, $password)
+    public function setBasicAuth($user, $password): void
     {
         $this->ensureStarted();
         if ($user === false) {
@@ -409,8 +426,9 @@ class ChromeDriver extends CoreDriver
     /**
      * {@inheritdoc}
      */
-    public function switchToWindow($name = null)
+    public function switchToWindow($name = null): void
     {
+        $this->detachIframeSession();
         if (null === $name) {
             $this->connectToWindow($this->main_window);
         } else {
@@ -425,10 +443,63 @@ class ChromeDriver extends CoreDriver
     }
 
     /**
+     * Detach from the selected cross-origin iframe's CDP session, if there is one.
+     */
+    private function detachIframeSession(): void
+    {
+        $session_id = $this->iframe_session_id;
+        $this->iframe_session_id = null;
+        if ($session_id === null) {
+            return;
+        }
+        try {
+            $this->page->send('Target.detachFromTarget', ['sessionId' => $session_id]);
+        } catch (\Exception $exception) {
+            // The target may already be gone (eg the iframe navigated or the connection closed).
+        }
+    }
+
+    /**
+     * The position of the selected cross-origin iframe within the top-level page's viewport.
+     *
+     * Mouse events are dispatched to the top-level page, but coordinates measured from inside a cross-origin iframe
+     * (which has its own CDP session) are relative to the iframe's viewport. Same-origin iframes are accounted for in
+     * the scripts that measure the element, as they can walk up through frameElement.
+     *
+     * @return array{0: float, 1: float}
+     */
+    private function getCrossOriginIframeOffset(): array
+    {
+        if ($this->iframe_session_id === null) {
+            return [0, 0];
+        }
+        // window.active_iframe is defined in the top-level page, not in the iframe's own session.
+        return $this->evaluateScriptInTopLevelPage(
+            '[window.active_iframe.getBoundingClientRect().left + window.active_iframe.clientLeft,'
+            . ' window.active_iframe.getBoundingClientRect().top + window.active_iframe.clientTop]'
+        );
+    }
+
+    /**
+     * Evaluate a script in the top-level page, even if a cross-origin iframe (with its own CDP session) is selected.
+     */
+    private function evaluateScriptInTopLevelPage(string $script)
+    {
+        $session_id = $this->iframe_session_id;
+        $this->iframe_session_id = null;
+        try {
+            return $this->evaluateScriptInContext($script, false);
+        } finally {
+            $this->iframe_session_id = $session_id;
+        }
+    }
+
+    /**
      * {@inheritdoc}
      */
-    public function switchToIFrame($name = null)
+    public function switchToIFrame($name = null): void
     {
+        $this->detachIframeSession();
         if ($name == null) {
             $this->document = 'document';
         } else {
@@ -438,17 +509,38 @@ class ChromeDriver extends CoreDriver
         window.active_iframe != null;
 JS;
 
-            if (!$this->evaluateScript($script)) {
+            if (!$this->evaluateScriptInContext($script, false)) {
                 throw new DriverException("No frame with id or name '{$name}' was found.");
             }
             $this->document = "window.active_iframe.contentWindow.document";
+
+            // Try to obtain Chrome DevTools Protocol session for iframe via
+            // Target.attachToTarget in cross-origin iframes.
+            $src = $this->evaluateScriptInContext('window.active_iframe.src', false);
+            if (!empty($src)) {
+                $targets = $this->page->send('Target.getTargets')['targetInfos'] ?? [];
+                foreach ($targets as $target) {
+                    if (($target['type'] ?? null) === 'iframe' && ($target['url'] ?? null) === $src) {
+                        $attached = $this->page->send('Target.attachToTarget', [
+                            'targetId' => $target['targetId'],
+                            'flatten' => true,
+                        ]);
+                        $this->iframe_session_id = $attached['sessionId'] ?? null;
+                        if ($this->iframe_session_id !== null) {
+                            $this->page->send('Runtime.enable', [], $this->iframe_session_id);
+                            usleep(300000);
+                        }
+                        break;
+                    }
+                }
+            }
         }
     }
 
     /**
      * {@inheritdoc}
      */
-    public function setRequestHeader($name, $value)
+    public function setRequestHeader($name, $value): void
     {
         $this->ensureStarted();
         $this->request_headers[$name] = $value;
@@ -458,7 +550,7 @@ JS;
     /**
      * @param $name
      */
-    public function unsetRequestHeader($name)
+    public function unsetRequestHeader($name): void
     {
         if (array_key_exists($name, $this->request_headers)) {
             unset($this->request_headers[$name]);
@@ -469,7 +561,7 @@ JS;
     /**
      * {@inheritdoc}
      */
-    public function getResponseHeaders()
+    public function getResponseHeaders(): array
     {
         return $this->page->getResponse()['headers'];
     }
@@ -483,7 +575,7 @@ JS;
      * @throws \Behat\Mink\Exception\DriverException
      *   When the operation cannot be done
      */
-    public function setCookie($name, $value = null)
+    public function setCookie($name, $value = null): void
     {
         if ($value === null) {
             foreach ($this->page->send('Network.getAllCookies')['cookies'] as $cookie) {
@@ -514,7 +606,7 @@ JS;
      * @throws \Behat\Mink\Exception\DriverException
      *   When the operation cannot be done
      */
-    public function getCookie($name)
+    public function getCookie($name): ?string
     {
         $result = $this->page->send('Network.getCookies');
 
@@ -534,7 +626,7 @@ JS;
      * @throws \Behat\Mink\Exception\DriverException
      *   When the operation cannot be done
      */
-    public function getCookies()
+    public function getCookies(): array
     {
         $result = $this->page->send('Network.getCookies');
 
@@ -544,7 +636,7 @@ JS;
     /**
      * {@inheritdoc}
      */
-    public function getStatusCode()
+    public function getStatusCode(): int
     {
         return $this->page->getResponse()['status'];
     }
@@ -557,7 +649,7 @@ JS;
      * @throws \Behat\Mink\Exception\DriverException
      *  When the operation cannot be done
      */
-    public function getContent()
+    public function getContent(): string
     {
         try {
             return $this->getHtml('//html');
@@ -569,7 +661,7 @@ JS;
     /**
      * {@inheritdoc}
      */
-    public function getScreenshot()
+    public function getScreenshot(): string
     {
         $screenshot = $this->page->send(
             'Page.captureScreenshot'
@@ -586,7 +678,7 @@ JS;
      * @throws \Behat\Mink\Exception\DriverException
      *   When the operation cannot be done
      */
-    public function getFullPageScreenshot()
+    public function getFullPageScreenshot(): string
     {
         $metrics = $this->page->send('Page.getLayoutMetrics');
         $width = ceil($metrics['contentSize']['width']);
@@ -599,14 +691,18 @@ JS;
             ['mobile' => false, 'deviceScaleFactor' => 1, 'width' => $width, 'height' => $height,]
         );
 
-        $screenshot = $this->page->send('Page.captureScreenshot', ['clip' => $clip]);
+        try {
+            $screenshot = $this->page->send('Page.captureScreenshot', ['clip' => $clip]);
+        } finally {
+            $this->page->send('Emulation.clearDeviceMetricsOverride');
+        }
         return base64_decode($screenshot['data']);
     }
 
     /**
      * {@inheritdoc}
      */
-    public function getWindowNames()
+    public function getWindowNames(): array
     {
         $names = [];
         $tabs = (array)$this->browser->getTabs();
@@ -624,7 +720,7 @@ JS;
      * @throws \Behat\Mink\Exception\DriverException
      *   When the operation cannot be done
      */
-    public function getWindowName()
+    public function getWindowName(): string
     {
         return $this->current_window;
     }
@@ -632,7 +728,7 @@ JS;
     /**
      * {@inheritdoc}
      */
-    public function getCurrentWindow()
+    public function getCurrentWindow(): string
     {
         return $this->current_window;
     }
@@ -644,7 +740,7 @@ JS;
      * @return string[] The XPath of the matched elements
      * @throws ElementNotFoundException
      */
-    protected function findElementXpaths($xpath)
+    protected function findElementXpaths($xpath): array
     {
         $this->waitForDom();
         $expression = $this->getXpathExpression($xpath);
@@ -653,9 +749,9 @@ JS;
         if (typeof element.id == 'string' && element.id != '' && document.getElementById(element.id) === element) {
             return '//' + element.tagName + '[@id="'+element.id+'"]';
         }
-        if (element === {$this->document}.body ||
-            element === {$this->document}.head ||
-            element === {$this->document}.documentElement
+        if (element === {$this->getDocumentExpression()}.body ||
+            element === {$this->getDocumentExpression()}.head ||
+            element === {$this->getDocumentExpression()}.documentElement
         ) {
             return '//' + element.tagName;
         }
@@ -677,7 +773,7 @@ JS;
     result
 JS;
 
-        $values = $this->evaluateScript($expression);
+        $values = $this->evaluateScriptInContext($expression, false);
 
         // Cannot XPath directly into an SVG, workaround is to select the element from the result of the original XPath.
         foreach ($values as $key => $value) {
@@ -696,7 +792,7 @@ JS;
      * @return string
      * @throws ElementNotFoundException
      */
-    public function getTagName($xpath)
+    public function getTagName($xpath): string
     {
         return $this->getElementProperty($xpath, 'tagName');
     }
@@ -708,7 +804,7 @@ JS;
      * @return string
      * @throws ElementNotFoundException
      */
-    public function getText($xpath)
+    public function getText($xpath): string
     {
         $text = $this->getElementProperty($xpath, 'innerText');
         return trim(preg_replace('/\s+/u', ' ', $text), ' ');
@@ -717,7 +813,7 @@ JS;
     /**
      * {@inheritdoc}
      */
-    public function getHtml($xpath)
+    public function getHtml($xpath): string
     {
         return $this->getElementProperty($xpath, 'innerHTML');
     }
@@ -725,7 +821,7 @@ JS;
     /**
      * {@inheritdoc}
      */
-    public function getOuterHtml($xpath)
+    public function getOuterHtml($xpath): string
     {
         return $this->getElementProperty($xpath, 'outerHTML');
     }
@@ -733,7 +829,7 @@ JS;
     /**
      * {@inheritdoc}
      */
-    public function getAttribute($xpath, $name)
+    public function getAttribute($xpath, $name): ?string
     {
         $name = addslashes($name);
         return $this->getElementProperty($xpath, "getAttribute('{$name}');");
@@ -742,7 +838,7 @@ JS;
     /**
      * {@inheritdoc}
      */
-    public function getValue($xpath)
+    public function getValue($xpath): string|bool|array|null
     {
         $expression = $this->getXpathExpression($xpath);
         $expression .= <<<JS
@@ -777,7 +873,7 @@ JS;
     value
 JS;
 
-        return $this->evaluateScript($expression);
+        return $this->evaluateScriptInContext($expression, false);
     }
 
     /**
@@ -804,7 +900,7 @@ JS;
     /**
      * {@inheritdoc}
      */
-    public function setValue($xpath, $value)
+    public function setValue($xpath, $value): void
     {
         if ($this->isTextTypeInput($xpath)) {
             $this->setTextTypeValue($xpath, $value);
@@ -821,7 +917,7 @@ JS;
      * @throws ElementNotFoundException
      * @throws \Behat\Mink\Exception\UnsupportedDriverActionException
      */
-    protected function setTextTypeValue($xpath, $value)
+    protected function setTextTypeValue($xpath, $value): void
     {
         if (\is_array($value) || \is_bool($value)) {
             throw new DriverException('Textual and file form fields don\'t support array or boolean values');
@@ -891,7 +987,7 @@ JS;
      * @throws ElementNotFoundException
      * @throws \Exception
      */
-    private function setNonTextTypeValue($xpath, $value)
+    private function setNonTextTypeValue($xpath, $value): void
     {
         $fieldType = $this->getElementProperty($xpath, 'type');
 
@@ -936,7 +1032,10 @@ JS;
             var field = fields.item(i);
             if (field.form === element.form) {
                 if (field.value == expected_value) {
-                    field.checked = true;
+                    // Do not set `checked` before clicking: a radio that is already
+                    // checked produces no state transition on click, so the browser
+                    // fires no native `change` event. click() alone both checks the
+                    // radio and dispatches a real `change` on the correct element.
                     field.click();
                     change_element = field;
                 } else {
@@ -944,6 +1043,9 @@ JS;
                 }
             }
         }
+        // click() above fires a native `change` on the correct element, so the
+        // synthesised dispatch below (needed for other input types) is redundant.
+        trigger_change = false;
     } else if (element.tagName == 'INPUT' && element.type == 'checkbox') {
         if (element.checked != expected_value) {
             element.click();
@@ -986,7 +1088,7 @@ JS;
     /**
      * {@inheritdoc}
      */
-    public function check($xpath)
+    public function check($xpath): void
     {
         $this->expectCheckbox($xpath);
         $this->setValue($xpath, true);
@@ -995,7 +1097,7 @@ JS;
     /**
      * {@inheritdoc}
      */
-    public function uncheck($xpath)
+    public function uncheck($xpath): void
     {
         $this->expectCheckbox($xpath);
         $this->setValue($xpath, false);
@@ -1004,7 +1106,7 @@ JS;
     /**
      * {@inheritdoc}
      */
-    public function isChecked($xpath)
+    public function isChecked($xpath): bool
     {
         return $this->getElementProperty($xpath, 'checked');
     }
@@ -1012,19 +1114,19 @@ JS;
     /**
      * {@inheritdoc}
      */
-    public function selectOption($xpath, $value, $multiple = false)
+    public function selectOption($xpath, $value, $multiple = false): void
     {
         $this->expectSelectOrRadio($xpath);
         if ($multiple) {
             $value = array_merge((array)$value, $this->getValue($xpath));
         }
-        return $this->setValue($xpath, $value);
+        $this->setValue($xpath, $value);
     }
 
     /**
      * {@inheritdoc}
      */
-    public function click($xpath)
+    public function click($xpath): void
     {
         $this->mouseOver($xpath);
 
@@ -1034,6 +1136,13 @@ JS;
             $escaped = addslashes($xpath);
             $script = <<<JS
 (function() {
+    var frame_x = 0, frame_y = 0, frame = element.ownerDocument.defaultView.frameElement;
+    while (frame) {
+        var frame_rect = frame.getBoundingClientRect();
+        frame_x += frame_rect.left + frame.clientLeft;
+        frame_y += frame_rect.top + frame.clientTop;
+        frame = frame.ownerDocument.defaultView.frameElement;
+    }
     var rect = element.getBoundingClientRect();
     var initialX = Math.ceil(rect.left);
     var initialY = Math.ceil(rect.top);
@@ -1043,9 +1152,9 @@ JS;
     var midY = Math.floor((initialY + maxY) / 2);
     for (x = midX; x >= initialX; x--) {
         for (y = midY; y >= initialY; y--) {
-            var pointElement = document.elementFromPoint(x, y);
+            var pointElement = element.ownerDocument.elementFromPoint(x, y);
             if (element === pointElement || element.contains(pointElement)) {
-                return [x, y];
+                return [x + frame_x, y + frame_y];
             }
         }
     }
@@ -1057,7 +1166,9 @@ JS;
             $result = $this->runScriptOnXpathElement($xpath, $script);
 
             if ($result !== null) {
-                [$left, $top] = $result;
+                [$offset_left, $offset_top] = $this->getCrossOriginIframeOffset();
+                $left = $result[0] + $offset_left;
+                $top = $result[1] + $offset_top;
                 $this->page->send('Input.dispatchMouseEvent', ['type' => 'mouseMoved', 'x' => $left, 'y' => $top]);
 
                 $parameters = [
@@ -1088,7 +1199,7 @@ JS;
      * @throws DriverException
      * @throws ElementNotFoundException
      */
-    public function attachFile($xpath, $path)
+    public function attachFile($xpath, $path): void
     {
         if (!file_exists($path)) {
             throw new DriverException("ChromeDriver was unable to find file '{$path}' to attach it.");
@@ -1126,7 +1237,7 @@ JS;
     /**
      * {@inheritdoc}
      */
-    public function doubleClick($xpath)
+    public function doubleClick($xpath): void
     {
         $this->click($xpath);
         $this->triggerMouseEvent($xpath, 'dblclick');
@@ -1135,7 +1246,7 @@ JS;
     /**
      * {@inheritdoc}
      */
-    public function rightClick($xpath)
+    public function rightClick($xpath): void
     {
         $this->mouseOver($xpath);
         $this->triggerEvent($xpath, 'contextmenu');
@@ -1144,7 +1255,7 @@ JS;
     /**
      * {@inheritdoc}
      */
-    public function isVisible($xpath)
+    public function isVisible($xpath): bool
     {
         $script = <<<JS
     if (element.tagName == 'OPTION') {
@@ -1165,7 +1276,7 @@ JS;
     /**
      * {@inheritdoc}
      */
-    public function isSelected($xpath)
+    public function isSelected($xpath): bool
     {
         return $this->runScriptOnXpathElement($xpath, '!!element.selected', 'select');
     }
@@ -1173,7 +1284,7 @@ JS;
     /**
      * {@inheritdoc}
      */
-    public function mouseOver($xpath)
+    public function mouseOver($xpath): void
     {
         $this->runScriptOnXpathElement($xpath, 'element.scrollIntoViewIfNeeded()');
         [$left, $top] = $this->getCoordinatesForXpath($xpath);
@@ -1183,7 +1294,7 @@ JS;
     /**
      * {@inheritdoc}
      */
-    public function focus($xpath)
+    public function focus($xpath): void
     {
         $this->triggerEvent($xpath, 'focus');
     }
@@ -1191,7 +1302,7 @@ JS;
     /**
      * {@inheritdoc}
      */
-    public function blur($xpath)
+    public function blur($xpath): void
     {
         $this->triggerEvent($xpath, 'blur');
     }
@@ -1199,7 +1310,7 @@ JS;
     /**
      * {@inheritdoc}
      */
-    public function keyPress($xpath, $char, $modifier = null)
+    public function keyPress($xpath, $char, $modifier = null): void
     {
         $this->triggerKeyboardEvent($xpath, $char, $modifier, 'char');
     }
@@ -1207,7 +1318,7 @@ JS;
     /**
      * {@inheritdoc}
      */
-    public function keyDown($xpath, $char, $modifier = null)
+    public function keyDown($xpath, $char, $modifier = null): void
     {
         $this->triggerKeyboardEvent($xpath, $char, $modifier, 'keyDown');
     }
@@ -1215,7 +1326,7 @@ JS;
     /**
      * {@inheritdoc}
      */
-    public function keyUp($xpath, $char, $modifier = null)
+    public function keyUp($xpath, $char, $modifier = null): void
     {
         $this->triggerKeyboardEvent($xpath, $char, $modifier, 'keyUp');
     }
@@ -1223,7 +1334,7 @@ JS;
     /**
      * {@inheritdoc}
      */
-    public function dragTo($sourceXpath, $destinationXpath)
+    public function dragTo($sourceXpath, $destinationXpath): void
     {
         [$left, $top] = $this->getCoordinatesForXpath($sourceXpath);
         $this->page->send('Input.dispatchMouseEvent', ['type' => 'mouseMoved', 'x' => $left + 1, 'y' => $top + 1]);
@@ -1239,7 +1350,7 @@ JS;
     /**
      * {@inheritdoc}
      */
-    public function executeScript($script)
+    public function executeScript($script): void
     {
         $this->evaluateScript($script);
     }
@@ -1247,7 +1358,28 @@ JS;
     /**
      * {@inheritdoc}
      */
-    public function evaluateScript($script)
+    public function evaluateScript($script): mixed
+    {
+        return $this->evaluateScriptInContext($script, $this->isSameOriginIframeSelected());
+    }
+
+    /**
+     * Whether a same-origin iframe is selected, which shares the main window's CDP session.
+     *
+     * Cross-origin iframes have their own session instead, which runScript() targets directly.
+     */
+    private function isSameOriginIframeSelected(): bool
+    {
+        return $this->iframe_session_id === null && $this->document !== 'document';
+    }
+
+    /**
+     * Evaluates a script, in either main window or selected same-origin iframe.
+     *
+     * Internal callers generate scripts that refer to $this->document / window.active_iframe from the main window,
+     * and so must not run in the iframe context. Scripts provided through the Mink API should.
+     */
+    private function evaluateScriptInContext(string $script, bool $in_iframe)
     {
         if (str_starts_with($script, 'function')) {
             $script = '(' . $script . ')';
@@ -1256,13 +1388,20 @@ JS;
             }
         }
 
-        $result = $this->runScript($script)['result'];
+        $expression = $in_iframe
+            ? 'window.active_iframe.contentWindow.eval(' . json_encode($script) . ')'
+            : $script;
+        $result = $this->runScript($expression)['result'];
 
         if (array_key_exists('subtype', $result) && $result['subtype'] === 'error') {
             if ($result['className'] === 'SyntaxError' && str_contains($result['description'], 'Illegal return')) {
-                return $this->evaluateScript('(function() {' . $script . '}());');
+                return $this->evaluateScriptInContext('(function() {' . $script . '}());', $in_iframe);
             }
-            if (preg_match('/Cannot read property .document. of null/', $result['description']) === 1) {
+            if (
+                preg_match('/Cannot read property .document. of null/', $result['description']) === 1
+                || str_contains($result['description'], "of null (reading 'document')")
+                || ($in_iframe && str_contains($result['description'], "of null (reading 'eval')"))
+            ) {
                 throw new NoSuchFrameException('The iframe no longer exists');
             }
             throw new DriverException($result['description']);
@@ -1292,7 +1431,7 @@ JS;
     /**
      * {@inheritdoc}
      */
-    public function wait($timeout, $condition)
+    public function wait($timeout, $condition): bool
     {
         $max_iterations = ceil($timeout / 10);
         $iterations = 0;
@@ -1310,10 +1449,10 @@ JS;
     /**
      * {@inheritdoc}
      */
-    public function resizeWindow($width, $height, $name = null)
+    public function resizeWindow($width, $height, $name = null): void
     {
         $this->setVisibleSize($width, $height);
-        $this->executeScript("window.outerWidth = $width;window.outerHeight = $height;");
+        $this->evaluateScriptInContext("window.outerWidth = $width;window.outerHeight = $height;", false);
     }
 
     /**
@@ -1322,7 +1461,7 @@ JS;
      * @param int $width Set the window width, measured in pixels
      * @param int $height Set the window height, measured in pixels
      */
-    public function setVisibleSize($width, $height)
+    public function setVisibleSize($width, $height): void
     {
         $this->page->send(
             'Emulation.setDeviceMetricsOverride',
@@ -1346,32 +1485,32 @@ JS;
     /**
      * {@inheritdoc}
      */
-    public function maximizeWindow($name = null)
+    public function maximizeWindow($name = null): void
     {
         if (true === $this->browser->isHeadless()) {
-            [$width, $height] = $this->evaluateScript('[screen.width, screen.height]');
+            [$width, $height] = $this->evaluateScriptInContext('[screen.width, screen.height]', false);
             $this->setVisibleSize($width, $height);
         } else {
             $this->page->send('Browser.setWindowBounds', ['windowId' => 1, 'bounds' => ['windowState' => 'maximized']]);
         }
-        $this->executeScript("window.outerWidth = screen.width;window.outerHeight = screen.height;");
+        $this->evaluateScriptInContext("window.outerWidth = screen.width;window.outerHeight = screen.height;", false);
     }
 
     /**
      * {@inheritdoc}
      */
-    public function submitForm($xpath)
+    public function submitForm($xpath): void
     {
         $this->runScriptOnXpathElement($xpath, 'element.submit()', 'form');
     }
 
-    public function acceptAlert($text = '')
+    public function acceptAlert($text = ''): void
     {
         $this->page->send('Page.handleJavaScriptDialog', ['accept' => true, 'promptText' => $text]);
         $this->waitForDom();
     }
 
-    public function dismissAlert()
+    public function dismissAlert(): void
     {
         $this->page->send('Page.handleJavaScriptDialog', ['accept' => false]);
         $this->waitForDom();
@@ -1382,7 +1521,7 @@ JS;
      *
      * @return array
      */
-    public function getConsoleMessages()
+    public function getConsoleMessages(): array
     {
         return $this->page->getConsoleMessages();
     }
@@ -1390,7 +1529,7 @@ JS;
     /**
      * Clear the console messages.
      */
-    public function clearConsoleMessages()
+    public function clearConsoleMessages(): void
     {
         $this->page->clearConsoleMessages();
     }
@@ -1398,7 +1537,7 @@ JS;
     /**
      * Clear browser cookies.
      */
-    protected function deleteAllCookies()
+    protected function deleteAllCookies(): void
     {
         $this->page->send('Network.clearBrowserCookies');
     }
@@ -1407,15 +1546,15 @@ JS;
      * @param  $xpath
      * @return string
      */
-    protected function getXpathExpression($xpath)
+    protected function getXpathExpression($xpath): string
     {
         $xpath = addslashes($xpath);
         $xpath = str_replace("\n", '\\n', $xpath);
         // phpcs:ignore Generic.Files.LineLength
-        return "var xpath_result = document.evaluate(\"{$xpath}\", {$this->document}, null, XPathResult.ORDERED_NODE_ITERATOR_TYPE);";
+        return "var xpath_result = document.evaluate(\"{$xpath}\", {$this->getDocumentExpression()}, null, XPathResult.ORDERED_NODE_ITERATOR_TYPE);";
     }
 
-    protected function getElementProperty($xpath, $property)
+    protected function getElementProperty($xpath, $property): mixed
     {
         return $this->runScriptOnXpathElement($xpath, 'element.' . $property);
     }
@@ -1424,7 +1563,7 @@ JS;
      * @param  $xpath
      * @throws \Behat\Mink\Exception\ElementNotFoundException
      */
-    protected function expectSelectOrRadio($xpath)
+    protected function expectSelectOrRadio($xpath): void
     {
         $script = <<<JS
     element.tagName == 'SELECT' || (element.tagName == 'INPUT' && element.type == 'radio')
@@ -1438,7 +1577,7 @@ JS;
      * @param  $xpath
      * @throws \Behat\Mink\Exception\ElementNotFoundException
      */
-    protected function expectCheckbox($xpath)
+    protected function expectCheckbox($xpath): void
     {
         $script = <<<JS
     element.tagName == 'INPUT' && element.type == 'checkbox'
@@ -1453,7 +1592,7 @@ JS;
      * @param  $event
      * @throws \Behat\Mink\Exception\ElementNotFoundException
      */
-    protected function triggerMouseEvent($xpath, $event)
+    protected function triggerMouseEvent($xpath, $event): void
     {
         $script = <<<JS
     if (element) {
@@ -1470,7 +1609,7 @@ JS;
      * @param  $event
      * @throws \Behat\Mink\Exception\ElementNotFoundException
      */
-    protected function triggerEvent($xpath, $event)
+    protected function triggerEvent($xpath, $event): void
     {
         $script = <<<JS
     if (element) {
@@ -1492,7 +1631,7 @@ JS;
      *
      * @see https://developer.mozilla.org/en-US/docs/Web/API/UI_Events/Keyboard_event_key_values
      */
-    protected function getKeycodeKeyValue(int $keycode)
+    protected function getKeycodeKeyValue(int $keycode): ?string
     {
         return match ($keycode) {
             8 => 'Backspace',
@@ -1597,11 +1736,10 @@ JS;
      * @param string $xpath
      * @param string $script
      * @param string|null $type
-     * @return array
      * @throws \Behat\Mink\Exception\ElementNotFoundException
      * @throws \Exception
      */
-    protected function runScriptOnXpathElement($xpath, $script, $type = null)
+    protected function runScriptOnXpathElement($xpath, $script, $type = null): mixed
     {
         $expression = $this->getXpathExpression($xpath);
         $expression .= <<<JS
@@ -1612,7 +1750,7 @@ JS;
 JS;
         $expression .= $script;
         try {
-            $result = $this->evaluateScript($expression);
+            $result = $this->evaluateScriptInContext($expression, false);
         } catch (\Exception $exception) {
             if (str_contains($exception->getMessage(), 'Element not found')) {
                 throw new ElementNotFoundException($this, $type, 'xpath', $xpath);
@@ -1626,17 +1764,25 @@ JS;
      * @param  $xpath
      * @return array<int, float>
      */
-    protected function getCoordinatesForXpath($xpath)
+    protected function getCoordinatesForXpath($xpath): array
     {
         $expression = $this->getXpathExpression($xpath);
         $expression .= <<<JS
     var element = xpath_result.iterateNext();
+    var frame_x = 0, frame_y = 0, frame = element.ownerDocument.defaultView.frameElement;
+    while (frame) {
+        var frame_rect = frame.getBoundingClientRect();
+        frame_x += frame_rect.left + frame.clientLeft;
+        frame_y += frame_rect.top + frame.clientTop;
+        frame = frame.ownerDocument.defaultView.frameElement;
+    }
     rect = element.getBoundingClientRect();
-    [rect.left, rect.top, rect.width, rect.height]
+    [rect.left + frame_x, rect.top + frame_y, rect.width, rect.height]
 JS;
 
-        [$left, $top, $width, $height] = $this->evaluateScript($expression);
-        return [ceil($left), ceil($top), floor($width), floor($height)];
+        [$left, $top, $width, $height] = $this->evaluateScriptInContext($expression, false);
+        [$offset_left, $offset_top] = $this->getCrossOriginIframeOffset();
+        return [ceil($left + $offset_left), ceil($top + $offset_top), floor($width), floor($height)];
     }
 
     /**
@@ -1644,16 +1790,14 @@ JS;
      * @return array
      * @throws \Behat\Mink\Exception\ElementNotFoundException
      */
-    public function getEventListenersForXpath($xpath)
+    public function getEventListenersForXpath($xpath): array
     {
         $xpath = addslashes($xpath);
         $xpath = str_replace("\n", '\\n', $xpath);
-        // Query the element first to obtain the Remote.ObjectID which is required
-        // parameter when obtaining the list of registered event listeners.
         $script = <<<JS
         document.evaluate(
             "{$xpath}",
-            {$this->document},
+            {$this->getDocumentExpression()},
             null,
             XPathResult.FIRST_ORDERED_NODE_TYPE,
             null
@@ -1678,20 +1822,32 @@ JS;
     /**
      * @param  $script
      */
-    protected function runScript($script)
+    protected function runScript($script): array
     {
         $this->page->waitForLoad();
-        return $this->page->send('Runtime.evaluate', ['expression' => $script]);
+        return $this->page->send('Runtime.evaluate', ['expression' => $script], $this->iframe_session_id);
+    }
+
+    /**
+     * The document expression to use inside generated script text.
+     *
+     * When $iframe_session_id is set, scripts execute directly inside the
+     * iframe's own CDP session/context, and 'document' refers to the iframe
+     * document.
+     */
+    protected function getDocumentExpression(): string
+    {
+        return $this->iframe_session_id !== null ? 'document' : $this->document;
     }
 
     /**
      * @param  $result
      * @return array
      */
-    protected function fetchObjectProperties($result)
+    protected function fetchObjectProperties($result): array
     {
         $parameters = ['objectId' => $result['objectId'], 'ownProperties' => true];
-        $properties = $this->page->send('Runtime.getProperties', $parameters)['result'];
+        $properties = $this->page->send('Runtime.getProperties', $parameters, $this->iframe_session_id)['result'];
         $return = [];
         foreach ($properties as $property) {
             if ($property['name'] !== '__proto__' && $property['name'] !== 'length') {
@@ -1728,7 +1884,7 @@ JS;
      * @param  $window_id
      * @throws \Behat\Mink\Exception\DriverException
      */
-    protected function connectToWindow($window_id)
+    protected function connectToWindow($window_id): void
     {
         if ($window_id === $this->current_window) {
             return;
@@ -1755,12 +1911,12 @@ JS;
         throw new DriverException('No such window ' . $window_id);
     }
 
-    protected function sendRequestHeaders()
+    protected function sendRequestHeaders(): void
     {
         $this->page->send('Network.setExtraHTTPHeaders', ['headers' => $this->request_headers ?: new \stdClass()]);
     }
 
-    protected function waitForDom()
+    protected function waitForDom(): void
     {
         if (!$this->page->hasJavascriptDialog()) {
             $this->wait($this->domWaitTimeout, 'document.readyState == "complete"');
@@ -1804,7 +1960,7 @@ JS;
         $ignoreInvalidPageRanges = false,
         $headerTemplate = '',
         $footerTemplate = ''
-    ) {
+    ): void {
         if (false === $this->browser->isHeadless()) {
             throw new \RuntimeException('Page.printToPDF is only available in headless mode.');
         }
@@ -1842,7 +1998,7 @@ JS;
      * @param array $options
      * @throws \Exception
      */
-    public function captureScreenshot($filename, $options = [])
+    public function captureScreenshot($filename, $options = []): void
     {
         $response = $this->page->send('Page.captureScreenshot', $options);
 

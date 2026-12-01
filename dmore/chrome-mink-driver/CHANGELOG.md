@@ -1,7 +1,18 @@
 Changelog
-=========
 
 ## Unreleased
+
+## 2.11.4
+
+* Fix native change event when selecting a radio (#181)
+
+## 2.11.3
+
+* Tests for iframe JS execution context (#100)
+* Fix script execution, URL and clicks when a same-origin iframe is selected; support cross-origin iframes (#100)
+* Add native return types to all methods (!262)
+* Fix `getFullPageScreenshot()` leaving the page viewport fixed at the screenshot size (!260)
+* Skip the driver-testsuite test for attaching a file that exists only on the test machine (!261, #182)
 
 ## 2.11.2
 
