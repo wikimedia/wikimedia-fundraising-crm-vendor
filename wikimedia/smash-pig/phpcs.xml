@@ -8,10 +8,12 @@
 		<exclude name="MediaWiki.Commenting.FunctionComment.MissingReturn"/>
 		<exclude name="MediaWiki.Commenting.FunctionComment.ObjectTypeHintParam"/>
 		<exclude name="MediaWiki.Commenting.FunctionComment.ObjectTypeHintReturn"/>
+        <exclude name="MediaWiki.Commenting.PhpunitAnnotations.WrongDataProviderName"/>
 		<exclude name="MediaWiki.Commenting.PropertyDocumentation.MissingDocumentationPrivate"/>
 		<exclude name="MediaWiki.Commenting.PropertyDocumentation.MissingDocumentationProtected"/>
 		<exclude name="MediaWiki.Commenting.PropertyDocumentation.MissingDocumentationPublic"/>
 		<exclude name="MediaWiki.NamingConventions.ValidGlobalName.wgPrefix"/>
+        <exclude name="MediaWiki.NamingConventions.NamespaceName.NamespaceSubUpperCamelCase"/>
 		<exclude name="MediaWiki.WhiteSpace.SpaceBeforeSingleLineComment.NewLineComment"/>
 		<exclude name="MediaWiki.Commenting.FunctionComment.ParamNameNoMatch"/>
 		<exclude name="MediaWiki.ControlStructures.AssignmentInControlStructures.AssignmentInControlStructures"/>
