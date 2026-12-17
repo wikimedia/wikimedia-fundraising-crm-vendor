@@ -71,7 +71,10 @@ class ArrayNodeDefinition extends NodeDefinition implements ParentNodeDefinition
      */
     public function defaultValue(mixed $value): static
     {
-        $this->nullEquivalent = null === $value ? null : [];
+        // a value given to treatNullLike() wins over the one derived from the default
+        if ([] === $this->nullEquivalent || null === $this->nullEquivalent) {
+            $this->nullEquivalent = null === $value ? null : [];
+        }
 
         return parent::defaultValue($value);
     }
@@ -99,6 +102,11 @@ class ArrayNodeDefinition extends NodeDefinition implements ParentNodeDefinition
     {
         // arrays are accepted anyway, so they do not replace the types declared by the normalization closures
         $this->allowedTypes = array_values(array_diff($allowedTypes, [ExprBuilder::TYPE_ARRAY]));
+
+        if (null === $key && $this->allowedTypes) {
+            // scalars are wrapped into a list of one item, which tells JsonSchemaDumper that a list of them is valid too
+            $this->attribute('wraps_scalars_into_list', $this->allowedTypes);
+        }
 
         foreach ($allowedTypes as $type) {
             if (ExprBuilder::TYPE_ARRAY === $type) {

@@ -158,7 +158,7 @@ trait KernelTrait
                     $lock = null;
                 } elseif (!is_file($cachePath) || !\is_object($this->container = include $cachePath)) {
                     $this->container = null;
-                } elseif (!$oldContainer || $this->container::class !== $oldContainer->name) {
+                } elseif (!$oldContainer || $this->container::class !== $oldContainer->name || $cache->isFresh()) {
                     flock($lock, \LOCK_UN);
                     fclose($lock);
                     $this->container->set('kernel', $this);
@@ -593,6 +593,7 @@ trait KernelTrait
     {
         $loader->load(function (ContainerBuilder $container) use ($loader) {
             $container->fileExists($this->getBundlesPath());
+            $container->fileExists($this->getConfigDir().'/services.yaml');
 
             $kernelClass = str_contains(static::class, "@anonymous\0") ? get_parent_class(static::class) : static::class;
 

@@ -553,6 +553,33 @@ class AuditTest extends BaseSmashPigUnitTestCase {
 		$this->assertEquals( $expected, $actual, 'Did not parse donation correctly' );
 	}
 
+	/**
+	 * For nyce a modification reference matching the Psp Reference is not sent as capture_id.
+	 * @see https://phabricator.wikimedia.org/T446931
+	 */
+	public function testProcessPaymentsAccountingNoSeparateCapture(): void {
+		$output = ( new AdyenPaymentsAccountingReport() )->parseFile( __DIR__ . '/../Data/payments_accounting_report_no_capture.csv' );
+		$this->assertCount( 2, $output );
+		$this->assertArrayNotHasKey( 'capture_id', $output[0] );
+		$this->assertEquals( 'V84KBANANA7DG969', $output[0]['backend_processor_txn_id'] );
+		$this->assertEquals( 'V84KBANANA7DG969', $output[0]['modification_reference'] );
+		// Other methods (eg. SEPA) still send it.
+		$this->assertEquals( 'C5GVBANANA7DG969', $output[1]['capture_id'] );
+	}
+
+	/**
+	 * A manual charge with a non-Base62 reference (e.g. RECURRING-TEST-8353)
+	 * is treated as plain Adyen rather than failing the whole file.
+	 */
+	public function testProcessPaymentsAccountingManualReference(): void {
+		$output = ( new AdyenPaymentsAccountingReport() )->parseFile( __DIR__ . '/../Data/payments_accounting_report_manual_reference.csv' );
+		$this->assertCount( 1, $output );
+		$this->assertSame( 'adyen', $output[0]['gateway'] );
+		$this->assertSame( 'DASD76ASD7ASD4AS', $output[0]['gateway_txn_id'] );
+		$this->assertSame( 'RECURRING-TEST-8353', $output[0]['invoice_id'] );
+		$this->assertNull( $output[0]['contribution_tracking_id'] );
+	}
+
 	public function testProcessPaymentsAccountingChargeback() {
 		$processor = new AdyenPaymentsAccountingReport();
 		$output = $processor->parseFile( __DIR__ . '/../Data/payments_accounting_report_chargeback.csv' );
@@ -639,5 +666,6 @@ class AuditTest extends BaseSmashPigUnitTestCase {
 		$this->assertCount( 2, $output );
 		$this->assertEquals( 'adyen', $output[0]['audit_file_gateway'] );
 		$this->assertEquals( 'gravy', $output[0]['gateway'] );
+		$this->assertEquals( '5e29d8d8-fbc9-4ff4-a01e-fd9bf7cbaff7', $output[0]['gateway_txn_id'] );
 	}
 }
