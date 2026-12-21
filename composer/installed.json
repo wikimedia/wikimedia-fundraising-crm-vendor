@@ -1004,7 +1004,6 @@
                 "squizlabs/php_codesniffer": "^3.5"
             },
             "time": "2026-11-30T18:51:14+00:00",
-            "published-time": "2026-11-30T05:57:01+00:00",
             "type": "library",
             "installation-source": "dist",
             "autoload": {
@@ -1300,7 +1299,6 @@
                 "ext-intl": "PHP Internationalization Libraries are required to use the SpoofChecking validation"
             },
             "time": "2026-11-22T16:52:20+00:00",
-            "published-time": "2026-11-22T22:05:57+00:00",
             "type": "library",
             "extra": {
                 "branch-alias": {
@@ -2067,7 +2065,6 @@
                 "phpunit/phpunit": "^8.5.52 || ^9.6.34"
             },
             "time": "2026-11-21T03:45:23+00:00",
-            "published-time": "2026-11-21T03:46:19+00:00",
             "type": "library",
             "extra": {
                 "bamarni-bin": {
@@ -2168,7 +2165,6 @@
                 "laminas/laminas-httphandlerrunner": "Emit PSR-7 responses"
             },
             "time": "2026-12-06T00:13:21+00:00",
-            "published-time": "2026-12-06T00:14:32+00:00",
             "type": "library",
             "extra": {
                 "bamarni-bin": {
@@ -2552,7 +2548,6 @@
                 "lcobucci/clock": ">= 3.2"
             },
             "time": "2026-11-19T21:02:34+00:00",
-            "published-time": "2026-11-19T21:06:03+00:00",
             "type": "library",
             "installation-source": "dist",
             "autoload": {
@@ -2633,7 +2628,6 @@
                 "ext-sqlite3": "Required to use the package with the SQLite3 extension"
             },
             "time": "2026-11-22T13:53:16+00:00",
-            "published-time": "2026-11-22T14:00:44+00:00",
             "type": "library",
             "extra": {
                 "branch-alias": {
@@ -3325,7 +3319,6 @@
                 "symfony/error-handler": "^4.4"
             },
             "time": "2026-11-26T08:19:16+00:00",
-            "published-time": "2026-11-26T08:20:50+00:00",
             "type": "library",
             "extra": {
                 "branch-alias": {
@@ -3518,7 +3511,6 @@
                 "vimeo/psalm": "^4|^5|^6"
             },
             "time": "2026-11-18T13:55:22+00:00",
-            "published-time": "2026-11-18T13:55:46+00:00",
             "type": "library",
             "installation-source": "dist",
             "autoload": {
@@ -3894,7 +3886,6 @@
                 "pear/net_smtp": "Install optionally via your project's composer.json"
             },
             "time": "2024-01-15T21:56:23+00:00",
-            "published-time": "2024-01-15T21:58:14+00:00",
             "type": "library",
             "installation-source": "dist",
             "autoload": {
@@ -3962,7 +3953,6 @@
                 "phpunit/phpunit": "^4.8.35 || ^5.7.21 || ^6 || ^7 || ^9 || ^10 || ^11"
             },
             "time": "2026-11-26T19:07:56+00:00",
-            "published-time": "2026-11-26T19:11:54+00:00",
             "type": "library",
             "installation-source": "dist",
             "autoload": {
@@ -4390,7 +4380,6 @@
                 "symfony/phpunit-bridge": "^6.4.4 || ^7.0.1 || ^8.0"
             },
             "time": "2026-11-29T13:21:59+00:00",
-            "published-time": "2026-11-29T13:22:22+00:00",
             "type": "composer-plugin",
             "extra": {
                 "class": "Http\\Discovery\\Composer\\Plugin",
@@ -4664,7 +4653,6 @@
                 "thenetworg/oauth2-azure": "Needed for Microsoft XOAUTH2 authentication"
             },
             "time": "2026-12-07T09:11:57+00:00",
-            "published-time": "2026-12-07T09:13:15+00:00",
             "type": "library",
             "installation-source": "dist",
             "autoload": {
@@ -4988,17 +4976,17 @@
         },
         {
             "name": "phpseclib/phpseclib",
-            "version": "3.0.59",
-            "version_normalized": "3.0.59.0",
+            "version": "3.0.60",
+            "version_normalized": "3.0.60.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/phpseclib/phpseclib.git",
-                "reference": "527959f6f26591d532c07cf1c426585ef7279fa9"
+                "reference": "569e9eb99acf2dc7240bfbabdae237ea8e60d5b5"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/phpseclib/phpseclib/zipball/527959f6f26591d532c07cf1c426585ef7279fa9",
-                "reference": "527959f6f26591d532c07cf1c426585ef7279fa9",
+                "url": "https://api.github.com/repos/phpseclib/phpseclib/zipball/569e9eb99acf2dc7240bfbabdae237ea8e60d5b5",
+                "reference": "569e9eb99acf2dc7240bfbabdae237ea8e60d5b5",
                 "shasum": ""
             },
             "require": {
@@ -5007,6 +4995,7 @@
                 "php": ">=5.6.1"
             },
             "require-dev": {
+                "brianium/paratest": "*",
                 "phpunit/phpunit": "*"
             },
             "suggest": {
@@ -5016,8 +5005,7 @@
                 "ext-mcrypt": "Install the Mcrypt extension in order to speed up a few other cryptographic operations.",
                 "ext-openssl": "Install the OpenSSL extension in order to speed up a wide variety of cryptographic operations."
             },
-            "time": "2026-11-20T07:39:42+00:00",
-            "published-time": "2026-11-20T07:45:20+00:00",
+            "time": "2026-12-21T05:12:34+00:00",
             "type": "library",
             "installation-source": "dist",
             "autoload": {
@@ -5082,7 +5070,7 @@
             ],
             "support": {
                 "issues": "https://github.com/phpseclib/phpseclib/issues",
-                "source": "https://github.com/phpseclib/phpseclib/tree/3.0.59"
+                "source": "https://github.com/phpseclib/phpseclib/tree/3.0.60"
             },
             "funding": [
                 {
@@ -5125,7 +5113,6 @@
                 "phpunit/phpunit": "^5.7|^6.0|^9.4"
             },
             "time": "2026-11-20T08:10:24+00:00",
-            "published-time": "2026-11-20T08:12:44+00:00",
             "type": "library",
             "installation-source": "dist",
             "autoload": {
@@ -5239,7 +5226,6 @@
                 "squizlabs/php_codesniffer": "^3.5 || ^4.0"
             },
             "time": "2026-11-07T09:02:30+00:00",
-            "published-time": "2026-11-07T09:03:29+00:00",
             "type": "library",
             "installation-source": "dist",
             "autoload": {
@@ -5730,7 +5716,6 @@
                 "phpunit/phpunit": "^9.6"
             },
             "time": "2026-11-30T11:39:30+00:00",
-            "published-time": "2026-11-30T11:40:18+00:00",
             "type": "library",
             "installation-source": "dist",
             "autoload": {
@@ -5772,17 +5757,17 @@
         },
         {
             "name": "predis/predis",
-            "version": "v3.8.1",
-            "version_normalized": "3.8.1.0",
+            "version": "v3.8.2",
+            "version_normalized": "3.8.2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/predis/predis.git",
-                "reference": "3eb6e58b2719ce9d0fe1b91e426b992f4756d339"
+                "reference": "8ff5e849413ea5891fe64582dcb070467adfb748"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/predis/predis/zipball/3eb6e58b2719ce9d0fe1b91e426b992f4756d339",
-                "reference": "3eb6e58b2719ce9d0fe1b91e426b992f4756d339",
+                "url": "https://api.github.com/repos/predis/predis/zipball/8ff5e849413ea5891fe64582dcb070467adfb748",
+                "reference": "8ff5e849413ea5891fe64582dcb070467adfb748",
                 "shasum": ""
             },
             "require": {
@@ -5798,8 +5783,7 @@
             "suggest": {
                 "ext-relay": "Faster connection with in-memory caching (>=0.6.2)"
             },
-            "time": "2026-12-14T01:38:08+00:00",
-            "published-time": "2026-12-14T01:38:48+00:00",
+            "time": "2026-12-18T20:46:59+00:00",
             "type": "library",
             "installation-source": "dist",
             "autoload": {
@@ -5827,7 +5811,7 @@
             ],
             "support": {
                 "issues": "https://github.com/predis/predis/issues",
-                "source": "https://github.com/predis/predis/tree/v3.8.1"
+                "source": "https://github.com/predis/predis/tree/v3.8.2"
             },
             "funding": [
                 {
@@ -6655,7 +6639,6 @@
                 "smarty/smarty-lexer": "^4.0.2"
             },
             "time": "2026-11-27T09:56:25+00:00",
-            "published-time": "2026-11-27T10:36:55+00:00",
             "type": "library",
             "extra": {
                 "branch-alias": {
@@ -7404,17 +7387,17 @@
         },
         {
             "name": "symfony/http-foundation",
-            "version": "v6.4.51",
-            "version_normalized": "6.4.51.0",
+            "version": "v6.4.53",
+            "version_normalized": "6.4.53.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/http-foundation.git",
-                "reference": "5425eb83392d3badcaff9d17b8497d64769ea8ad"
+                "reference": "6f1f8df59534a38de07214066d3fd71f2da65dc1"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/http-foundation/zipball/5425eb83392d3badcaff9d17b8497d64769ea8ad",
-                "reference": "5425eb83392d3badcaff9d17b8497d64769ea8ad",
+                "url": "https://api.github.com/repos/symfony/http-foundation/zipball/6f1f8df59534a38de07214066d3fd71f2da65dc1",
+                "reference": "6f1f8df59534a38de07214066d3fd71f2da65dc1",
                 "shasum": ""
             },
             "require": {
@@ -7436,7 +7419,7 @@
                 "symfony/mime": "^5.4|^6.0|^7.0",
                 "symfony/rate-limiter": "^5.4|^6.0|^7.0"
             },
-            "time": "2026-11-24T18:01:43+00:00",
+            "time": "2026-12-16T06:59:51+00:00",
             "type": "library",
             "installation-source": "dist",
             "autoload": {
@@ -7464,7 +7447,7 @@
             "description": "Defines an object-oriented layer for the HTTP specification",
             "homepage": "https://symfony.com",
             "support": {
-                "source": "https://github.com/symfony/http-foundation/tree/v6.4.51"
+                "source": "https://github.com/symfony/http-foundation/tree/v6.4.53"
             },
             "funding": [
                 {
@@ -7571,17 +7554,17 @@
         },
         {
             "name": "symfony/mime",
-            "version": "v8.2.1",
-            "version_normalized": "8.2.1.0",
+            "version": "v8.2.2",
+            "version_normalized": "8.2.2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/mime.git",
-                "reference": "aac301a6dec12979b3165fa7586059c6e664d2a0"
+                "reference": "22111da90250ee557ebd67161ae7e66cb7b95f90"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/mime/zipball/aac301a6dec12979b3165fa7586059c6e664d2a0",
-                "reference": "aac301a6dec12979b3165fa7586059c6e664d2a0",
+                "url": "https://api.github.com/repos/symfony/mime/zipball/22111da90250ee557ebd67161ae7e66cb7b95f90",
+                "reference": "22111da90250ee557ebd67161ae7e66cb7b95f90",
                 "shasum": ""
             },
             "require": {
@@ -7611,7 +7594,7 @@
             "suggest": {
                 "symfony/process": "For PGP/MIME signing and encryption support"
             },
-            "time": "2026-12-10T11:05:09+00:00",
+            "time": "2026-12-16T07:35:04+00:00",
             "type": "library",
             "installation-source": "dist",
             "autoload": {
@@ -7643,7 +7626,7 @@
                 "mime-type"
             ],
             "support": {
-                "source": "https://github.com/symfony/mime/tree/v8.2.1"
+                "source": "https://github.com/symfony/mime/tree/v8.2.2"
             },
             "funding": [
                 {
@@ -8132,7 +8115,6 @@
                 "ext-mbstring": "For best performance"
             },
             "time": "2026-12-05T12:29:41+00:00",
-            "published-time": "2026-12-05T15:40:28+00:00",
             "type": "library",
             "extra": {
                 "thanks": {
@@ -8384,7 +8366,6 @@
                 "php": ">=7.2"
             },
             "time": "2026-12-05T12:29:41+00:00",
-            "published-time": "2026-12-05T15:40:21+00:00",
             "type": "library",
             "extra": {
                 "thanks": {
@@ -8551,7 +8532,6 @@
                 "php": ">=7.2"
             },
             "time": "2026-10-30T15:20:09+00:00",
-            "published-time": "2026-11-15T14:20:22+00:00",
             "type": "library",
             "extra": {
                 "thanks": {
@@ -8890,7 +8870,6 @@
                 "symfony/var-dumper": "^7.4|^8.0"
             },
             "time": "2026-10-22T14:35:59+00:00",
-            "published-time": "2026-11-28T12:12:42+00:00",
             "type": "library",
             "installation-source": "dist",
             "autoload": {
@@ -8953,17 +8932,17 @@
         },
         {
             "name": "symfony/yaml",
-            "version": "v7.4.26",
-            "version_normalized": "7.4.26.0",
+            "version": "v7.4.27",
+            "version_normalized": "7.4.27.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/yaml.git",
-                "reference": "aff124a9e6e9d8da659334c89de17bc19a783a7c"
+                "reference": "bba25f9fe739f3e6977d7a26f222a8afd7b8af4b"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/yaml/zipball/aff124a9e6e9d8da659334c89de17bc19a783a7c",
-                "reference": "aff124a9e6e9d8da659334c89de17bc19a783a7c",
+                "url": "https://api.github.com/repos/symfony/yaml/zipball/bba25f9fe739f3e6977d7a26f222a8afd7b8af4b",
+                "reference": "bba25f9fe739f3e6977d7a26f222a8afd7b8af4b",
                 "shasum": ""
             },
             "require": {
@@ -8977,7 +8956,7 @@
             "require-dev": {
                 "symfony/console": "^6.4|^7.0|^8.0"
             },
-            "time": "2026-12-10T09:57:53+00:00",
+            "time": "2026-12-16T07:48:08+00:00",
             "bin": [
                 "Resources/bin/yaml-lint"
             ],
@@ -9008,7 +8987,7 @@
             "description": "Loads and dumps YAML files",
             "homepage": "https://symfony.com",
             "support": {
-                "source": "https://github.com/symfony/yaml/tree/v7.4.26"
+                "source": "https://github.com/symfony/yaml/tree/v7.4.27"
             },
             "funding": [
                 {
@@ -9562,17 +9541,17 @@
         },
         {
             "name": "wikimedia/smash-pig",
-            "version": "v1.2.11.2",
-            "version_normalized": "1.2.11.2",
+            "version": "v1.2.11.3",
+            "version_normalized": "1.2.11.3",
             "source": {
                 "type": "git",
                 "url": "https://github.com/wikimedia/wikimedia-fundraising-SmashPig.git",
-                "reference": "30d8451457bfc77f0c5ff5a6f3fc78bb07542141"
+                "reference": "6c46a51caa146a3ac1c948d418e030bc8f5e97c2"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/wikimedia/wikimedia-fundraising-SmashPig/zipball/30d8451457bfc77f0c5ff5a6f3fc78bb07542141",
-                "reference": "30d8451457bfc77f0c5ff5a6f3fc78bb07542141",
+                "url": "https://api.github.com/repos/wikimedia/wikimedia-fundraising-SmashPig/zipball/6c46a51caa146a3ac1c948d418e030bc8f5e97c2",
+                "reference": "6c46a51caa146a3ac1c948d418e030bc8f5e97c2",
                 "shasum": ""
             },
             "require": {
@@ -9598,8 +9577,7 @@
                 "php-parallel-lint/php-parallel-lint": "^1.2",
                 "phpunit/phpunit": "^9"
             },
-            "time": "2026-12-17T01:40:50+00:00",
-            "published-time": "2026-12-17T01:44:20+00:00",
+            "time": "2026-12-21T14:38:00+00:00",
             "type": "library",
             "installation-source": "source",
             "autoload": {
@@ -9664,7 +9642,7 @@
                 "payments"
             ],
             "support": {
-                "source": "https://github.com/wikimedia/wikimedia-fundraising-SmashPig/tree/v1.2.11.2"
+                "source": "https://github.com/wikimedia/wikimedia-fundraising-SmashPig/tree/v1.2.11.3"
             },
             "install-path": "../wikimedia/smash-pig"
         },

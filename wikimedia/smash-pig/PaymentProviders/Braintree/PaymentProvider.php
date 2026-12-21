@@ -208,17 +208,19 @@ class PaymentProvider implements
 	}
 
 	/**
-	 * triggered by post Monthly Convert's decline button
+	 * Triggered by post Monthly Convert's decline button or the cancel button in the Civi UI
 	 *
-	 * we must remove the associated payment method (aka recurring payment token) from customer
-	 * before we can delete it
+	 * We must remove the associated payment method (aka recurring payment token) from customer
+	 * before we can delete the customer record.
 	 *
 	 * If processor_contact_id or recurring_payment_token is empty, the customer
 	 * is looked up by email and matched on order_id instead (second shape).
 	 *
+	 * If only processor_contact_id is provided, we delete the token but not the customer record.
+	 *
 	 * @param array{
 	 *     processor_contact_id: string,
-	 *     recurring_payment_token: string,
+	 *     recurring_payment_token: string|null,
 	 *     email?: string,
 	 *     order_id?: string
 	 * }|array{
@@ -230,27 +232,45 @@ class PaymentProvider implements
 	 * @return bool
 	 */
 	public function deleteRecurringPaymentToken( array $params ): bool {
-		if ( $params['processor_contact_id'] && $params['recurring_payment_token'] ) {
+		$paymentMethodId = null;
+		$customerId = null;
+
+		if ( !empty( $params['recurring_payment_token'] ) ) {
+			$paymentMethodId = $params['recurring_payment_token'];
+		}
+		if ( !empty( $params['processor_contact_id'] ) ) {
 			$customerId = $params['processor_contact_id'];
-			$paymentTxnId = $params['recurring_payment_token'];
-		} else {
+		}
+		// When one ID is not specified but email and order_id are, look up the transaction with those
+		if (
+			( empty( $paymentMethodId ) || empty( $customerId ) ) &&
+			!empty( $params['email'] ) && !empty( $params['order_id'] )
+		) {
 			$searchCustomerRawResponse = $this->api->searchCustomer( $params['email'] );
 			$customerData = $searchCustomerRawResponse['data']['search']['customers']['edges'];
-			// usually able to find it with only one donation, in case they donate multiple times
+			// Usually able to find it with only one donation, in case they donate multiple times
 			foreach ( $customerData as $donation ) {
 				$orderId = $donation['node']['transactions']['edges'][0]['node']['orderId'];
 				if ( $params['order_id'] === $orderId ) {
-					// find the right customer
+					// Find the right customer
 					$customerId = $donation['node']['id'];
-					$paymentTxnId = $donation['node']['paymentMethods']['edges'][0]['node']['id'];
+					if ( !$paymentMethodId ) {
+						$paymentMethodId = $donation['node']['paymentMethods']['edges'][0]['node']['id'];
+					}
 				}
 			}
 		}
-		// before delete customer from vault, make sure no recurring token associated otherwise this deletion will be failed
-		$deletePaymentVaultRawData = $this->api->deletePaymentMethodFromVault( $paymentTxnId );
-		if ( $deletePaymentVaultRawData['data']['deletePaymentMethodFromVault']['clientMutationId'] === $paymentTxnId ) {
+		if ( !$paymentMethodId ) {
+			return false;
+		}
+		// Before deleting the customer from the vault, make sure no recurring token is associated otherwise the
+		// customer deletion will fail
+		$deletePaymentVaultRawData = $this->api->deletePaymentMethodFromVault( $paymentMethodId );
+		if ( $deletePaymentVaultRawData['data']['deletePaymentMethodFromVault']['clientMutationId'] === $paymentMethodId ) {
 			// Attempt to delete the customer record as well, but don't fail if we can't
-			$this->api->deleteCustomer( $customerId );
+			if ( $customerId ) {
+				$this->api->deleteCustomer( $customerId );
+			}
 			return true;
 		}
 		return false;
