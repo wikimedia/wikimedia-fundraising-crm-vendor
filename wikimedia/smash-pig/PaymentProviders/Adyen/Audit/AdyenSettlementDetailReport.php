@@ -29,6 +29,14 @@ class AdyenSettlementDetailReport extends AdyenAudit {
 		$this->date = 'Creation Date';
 	}
 
+	/**
+	 * CaptureFailed is a status-only row in the payments accounting report but here it claws back
+	 * a capture settled in an earlier batch, so treat it as a reversal.
+	 */
+	protected function isIgnoredType( string $type ): bool {
+		return $type !== 'capturefailed' && parent::isIgnoredType( $type );
+	}
+
 	protected function parseDonation( array $row, array $msg ): array {
 		// T306944
 		// We were saving the Capture ID for 2+ recurrings in civi which for settled payments is in the

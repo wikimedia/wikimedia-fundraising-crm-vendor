@@ -10,6 +10,38 @@ namespace Pontedilana\PhpWeasyPrint;
 class Pdf extends AbstractGenerator
 {
     /**
+     * CLI flags that do not consume a value, including deprecated flags.
+     */
+    private const BOOLEAN_OPTIONS = [
+        'presentational-hints',
+        'pdf-forms',
+        'pdf-tags',
+        'custom-metadata',
+        'uncompressed-pdf',
+        'full-fonts',
+        'hinting',
+        'optimize-images',
+        'srgb',
+        'info',
+        'quiet',
+        'verbose',
+        'debug',
+        'version',
+        'no-http-redirects',
+        'fail-on-http-errors',
+    ];
+
+    /**
+     * Options that take an integer in 3.0.
+     */
+    private const INTEGER_OPTIONS = ['dpi', 'jpeg-quality', 'timeout'];
+
+    /**
+     * Options that take one or more values in 3.0.
+     */
+    private const REPEATABLE_OPTIONS = ['stylesheet', 'attachment', 'attachment-relationship', 'xmp-metadata', 'optimize-size'];
+
+    /**
      * Options removed in 3.0, with what to do instead.
      */
     private const DEPRECATED_OPTIONS = [
@@ -178,19 +210,19 @@ class Pdf extends AbstractGenerator
 
         $returnOptions = [];
         foreach ($value as $item) {
-            // is_file() on a stream wrapper reaches the network (ftp://) or deserializes PHAR metadata
-            // on PHP < 8 (phar://) before the scheme allow-list applies: only plain paths and file:// URLs are probed.
-            $isWrapper = \is_string($item) && false !== \strpos($item, '://') && 0 !== \stripos($item, 'file://');
-            $saveToTempFile = ($isWrapper || !$this->isFile($item)) && !$this->isOptionUrl($item);
-            $fetchUrlContent = 'attachment' === $option && $this->isOptionUrl($item);
-            if ($saveToTempFile || $fetchUrlContent) {
-                $fileContent = $fetchUrlContent ? \file_get_contents($item) : $item;
+            // Only local paths are probed: is_file() on a stream wrapper reaches the network (ftp://)
+            // or deserializes PHAR metadata on PHP < 8 (phar://), a UNC path (\\host\share) connects
+            // to the host, and a file:// URL would bypass the scheme allow-list.
+            $isRemote = \is_string($item)
+                && (false !== \strpos($item, '://') || 0 === \strpos($item, '\\\\') || 0 === \strpos($item, '//'));
+            if ($this->isOptionUrl($item) || (!$isRemote && $this->isFile($item))) {
+                // URLs are fetched by WeasyPrint, under its allowed-protocols, no-http-redirects and timeout options.
+                $returnOptions[] = $item;
+            } else {
                 $returnOptions[] = $this->createTemporaryFile(
-                    $fileContent,
+                    $item,
                     $this->optionsWithContentCheck[$option] ?? 'temp'
                 );
-            } else {
-                $returnOptions[] = $item;
             }
         }
 
@@ -267,6 +299,11 @@ class Pdf extends AbstractGenerator
         $command = $this->getEscapedBinary($binary);
 
         foreach ($options as $key => $option) {
+            // Escaping cannot stop a value after a no-value flag being parsed as another option.
+            if (\in_array($key, self::BOOLEAN_OPTIONS, true) && null !== $option && !\is_bool($option)) {
+                throw new \InvalidArgumentException(\sprintf("The option '%s' accepts only bool or null.", $key));
+            }
+
             if (null === $option || false === $option) {
                 continue;
             }
@@ -306,11 +343,34 @@ class Pdf extends AbstractGenerator
      */
     private function triggerOptionDeprecation(string $name, $value): void
     {
-        if (null === $value || false === $value || !isset(self::DEPRECATED_OPTIONS[$name])) {
+        if (null === $value) {
             return;
         }
 
-        @\trigger_error(\sprintf('Since pontedilana/php-weasyprint 2.9: the "%s" option is deprecated and will be removed in 3.0, %s.', $name, self::DEPRECATED_OPTIONS[$name]), \E_USER_DEPRECATED);
+        if (isset(self::DEPRECATED_OPTIONS[$name])) {
+            if (false !== $value) {
+                @\trigger_error(\sprintf('Since pontedilana/php-weasyprint 2.9: the "%s" option is deprecated and will be removed in 3.0, %s.', $name, self::DEPRECATED_OPTIONS[$name]), \E_USER_DEPRECATED);
+            }
+
+            return;
+        }
+
+        // Flags already reject other values; unknown names fail in the parent.
+        if (\in_array($name, self::BOOLEAN_OPTIONS, true) || !\array_key_exists($name, $this->getOptions())) {
+            return;
+        }
+
+        if (\in_array($name, self::INTEGER_OPTIONS, true)) {
+            $expected = \is_int($value) || (\is_string($value) && 1 === \preg_match('/\A\d{1,18}\z/', $value)) ? null : 'an integer';
+        } elseif (\in_array($name, self::REPEATABLE_OPTIONS, true)) {
+            $expected = \is_string($value) || (\is_array($value) && \array_values($value) === $value && \array_filter($value, '\\is_string') === $value) ? null : 'a string, a list of strings';
+        } else {
+            $expected = \is_string($value) || \is_int($value) || \is_float($value) ? null : 'a string, a number';
+        }
+
+        if (null !== $expected) {
+            @\trigger_error(\sprintf('Since pontedilana/php-weasyprint 2.10: passing %s to the "%s" option is deprecated, 3.0 accepts only %s or null%s.', \is_scalar($value) ? \var_export($value, true) : \gettype($value), $name, $expected, false === $value || [] === $value ? ' (use null to turn the option off)' : ''), \E_USER_DEPRECATED);
+        }
     }
 
     private function setOptionsWithContentCheck(): void

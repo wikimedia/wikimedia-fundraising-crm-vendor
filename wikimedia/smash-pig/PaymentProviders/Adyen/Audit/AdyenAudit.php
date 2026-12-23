@@ -133,7 +133,7 @@ abstract class AdyenAudit implements AuditParser {
 			$this->fileData[] = $this->getPayoutTransaction( $row );
 			return;
 		}
-		if ( in_array( $type, self::$ignoredTypes ) ) {
+		if ( $this->isIgnoredType( $type ) ) {
 			return;
 		}
 
@@ -163,6 +163,8 @@ abstract class AdyenAudit implements AuditParser {
 			case 'refunded':
 			case 'refundedexternally':
 			case 'secondchargeback':
+			case 'capturefailed':
+			case 'acquirerpayoutfailed':
 				$msg = $this->parseRefund( $row, $msg );
 				break;
 			default:
@@ -172,6 +174,10 @@ abstract class AdyenAudit implements AuditParser {
 		$this->fileData[] = $msg;
 	}
 
+	protected function isIgnoredType( string $type ): bool {
+		return in_array( $type, self::$ignoredTypes, true );
+	}
+
 	public function getOrchestratorMetadata( $row ): array {
 		return json_decode( $row['Metadata'] ?? '{}', true ) ?? [];
 	}
@@ -179,6 +185,8 @@ abstract class AdyenAudit implements AuditParser {
 	protected function parseCommonRefundValues( array $row, array $msg, string $messageType, string $modificationReference ): array {
 		if ( in_array( strtolower( $messageType ), [ 'chargeback', 'secondchargeback' ] ) ) {
 			$msg['type'] = 'chargeback';
+		} elseif ( in_array( strtolower( $messageType ), [ 'capturefailed', 'acquirerpayoutfailed' ] ) ) {
+			$msg['type'] = 'reversal';
 		} else {
 			$msg['type'] = 'refund';
 		}

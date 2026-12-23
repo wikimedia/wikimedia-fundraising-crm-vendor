@@ -222,6 +222,45 @@ class AuditTest extends BaseSmashPigUnitTestCase {
 	}
 
 	/**
+	 * CaptureFailed in the settlement detail report claws back an earlier capture, so it is a reversal.
+	 */
+	public function testProcessSettlementDetailCaptureFailed(): void {
+		$output = ( new AdyenSettlementDetailReport() )->parseFile( __DIR__ . '/../Data/settlement_detail_report_capture_failed.csv' );
+		$this->assertCount( 2, $output, 'Should have found one capture failed row and one payout row' );
+		$expected = [
+			'gateway' => 'adyen',
+			'audit_file_gateway' => 'adyen',
+			'backend_processor' => 'adyen',
+			'contribution_tracking_id' => '92598313',
+			'date' => 1797462237,
+			'gross' => '10.40',
+			'backend_processor_txn_id' => '4522268860022702',
+			'gateway_parent_id' => '4522268860022702',
+			'gateway_refund_id' => '4522268869855337',
+			'backend_processor_reversal_id' => '4522268869855337',
+			'gross_currency' => 'USD',
+			'invoice_id' => '92598313.2',
+			'type' => 'reversal',
+			'gateway_txn_id' => '4522268860022702',
+			'payment_method' => 'cc',
+			'payment_submethod' => 'discover',
+			'settlement_batch_reference' => 3,
+			'exchange_rate' => 1,
+			'fee' => 0.36,
+			'settled_date' => null,
+			'settled_currency' => 'USD',
+			'original_currency' => 'USD',
+			'original_total_amount' => -10.4,
+			'original_fee_amount' => 0.36,
+			'original_net_amount' => -10.04,
+			'settled_fee_amount' => 0.36,
+			'settled_net_amount' => -10.04,
+			'settled_total_amount' => -10.4,
+		];
+		$this->assertEquals( $expected, $output[0], 'Did not parse capture failed correctly' );
+	}
+
+	/**
 	 * And a chargeback
 	 */
 	public function testProcessSettlementDetailChargeback() {
@@ -578,6 +617,44 @@ class AuditTest extends BaseSmashPigUnitTestCase {
 		$this->assertSame( 'DASD76ASD7ASD4AS', $output[0]['gateway_txn_id'] );
 		$this->assertSame( 'RECURRING-TEST-8353', $output[0]['invoice_id'] );
 		$this->assertNull( $output[0]['contribution_tracking_id'] );
+	}
+
+	/**
+	 * AcquirerPayoutFailed is the payments accounting report's name for a settlement detail CaptureFailed.
+	 */
+	public function testProcessPaymentsAccountingAcquirerPayoutFailed(): void {
+		$output = ( new AdyenPaymentsAccountingReport() )->parseFile( __DIR__ . '/../Data/payments_accounting_report_acquirer_payout_failed.csv' );
+		$this->assertCount( 1, $output );
+		$expected = [
+			'gateway' => 'adyen',
+			'audit_file_gateway' => 'adyen',
+			'backend_processor' => 'adyen',
+			'gross' => '5.00',
+			'settled_net_amount' => -4.82,
+			'settled_fee_amount' => 0.18,
+			'settled_total_amount' => -5.0,
+			'original_net_amount' => -4.82,
+			'original_total_amount' => -5.0,
+			'original_fee_amount' => 0.18,
+			'contribution_tracking_id' => '92598314',
+			'settled_currency' => 'USD',
+			'exchange_rate' => 1,
+			'original_currency' => 'USD',
+			'gross_currency' => 'USD',
+			'gateway_refund_id' => '4522268869855338',
+			'backend_processor_reversal_id' => '4522268869855338',
+			'backend_processor_txn_id' => '4522268860022703',
+			'gateway_parent_id' => '4522268860022703',
+			'invoice_id' => '92598314.1',
+			'payment_method' => 'cc',
+			'payment_submethod' => 'discover',
+			'date' => 1797605562,
+			'type' => 'reversal',
+			'gateway_txn_id' => '4522268860022703',
+			'settlement_batch_reference' => '1355',
+			'settled_date' => 1797605562,
+		];
+		$this->assertEquals( $expected, $output[0], 'Did not parse acquirer payout failed correctly' );
 	}
 
 	public function testProcessPaymentsAccountingChargeback() {

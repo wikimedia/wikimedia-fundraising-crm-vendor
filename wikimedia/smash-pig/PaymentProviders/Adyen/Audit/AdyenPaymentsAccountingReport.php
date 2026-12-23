@@ -56,9 +56,14 @@ class AdyenPaymentsAccountingReport extends AdyenAudit {
 	}
 
 	protected function parseRefund( array $row, array $msg ): array {
+		$isPayoutFailed = strtolower( $row['Record Type'] ) === 'acquirerpayoutfailed';
 		// For refunds, captured (PC) and Original Amount both have the amount refunded
 		// For some currencies (JPY) Original Amount seems to be off by 100x
-		if ( !empty( $row['Captured (PC)'] ) ) {
+		if ( $isPayoutFailed ) {
+			// Captured (PC) is the negated capture and Main Amount is 0.00.
+			$msg['gross'] = ltrim( $row['Captured (PC)'], '-' );
+			$msg['gross_currency'] = $msg['original_currency'] = $row['Payment Currency'];
+		} elseif ( !empty( $row['Captured (PC)'] ) ) {
 			$msg['gross'] = $row['Captured (PC)'];
 			$msg['gross_currency'] = $msg['original_currency'] = $row['Payment Currency'];
 		} else {
@@ -70,7 +75,7 @@ class AdyenPaymentsAccountingReport extends AdyenAudit {
 				(float)$row['Main Amount'] - $this->getFee( $row ), 3
 			);
 		}
-		$msg['settled_net_amount'] = -( $row['Main Amount'] );
+		$msg['settled_net_amount'] = $isPayoutFailed ? (float)$row['Payable (SC)'] : -( $row['Main Amount'] );
 		$msg['settled_currency'] = $row['Settlement Currency'];
 		$msg = $this->parseCommonRefundValues( $row, $msg, $row['Record Type'], $row['Modification Psp Reference'] );
 		// This has not been historically set & is a bit ambiguous. Phase it out rather than add it.

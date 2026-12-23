@@ -1912,23 +1912,23 @@
         },
         {
             "name": "guzzlehttp/guzzle",
-            "version": "7.18.0",
-            "version_normalized": "7.18.0.0",
+            "version": "7.19.1",
+            "version_normalized": "7.19.1.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/guzzle/guzzle.git",
-                "reference": "fbb22db4a1b4619163a68dc1a7e9ff24efac63f0"
+                "reference": "b63861354193ae6b39c8fba17338076742d3d38e"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/guzzle/guzzle/zipball/fbb22db4a1b4619163a68dc1a7e9ff24efac63f0",
-                "reference": "fbb22db4a1b4619163a68dc1a7e9ff24efac63f0",
+                "url": "https://api.github.com/repos/guzzle/guzzle/zipball/b63861354193ae6b39c8fba17338076742d3d38e",
+                "reference": "b63861354193ae6b39c8fba17338076742d3d38e",
                 "shasum": ""
             },
             "require": {
                 "ext-json": "*",
                 "guzzlehttp/promises": "^2.6.2",
-                "guzzlehttp/psr7": "^2.13.7",
+                "guzzlehttp/psr7": "^2.13.8",
                 "php": "^7.2.5 || ^8.0",
                 "psr/http-client": "^1.0",
                 "symfony/deprecation-contracts": "^2.5 || ^3.0",
@@ -1951,7 +1951,8 @@
                 "ext-intl": "Required for Internationalized Domain Name (IDN) support",
                 "psr/log": "Required for using the Log middleware"
             },
-            "time": "2026-12-10T17:25:01+00:00",
+            "time": "2026-12-17T00:46:39+00:00",
+            "published-time": "2026-12-17T00:47:48+00:00",
             "type": "library",
             "extra": {
                 "bamarni-bin": {
@@ -2023,7 +2024,7 @@
             ],
             "support": {
                 "issues": "https://github.com/guzzle/guzzle/issues",
-                "source": "https://github.com/guzzle/guzzle/tree/7.18.0"
+                "source": "https://github.com/guzzle/guzzle/tree/7.19.1"
             },
             "funding": [
                 {
@@ -2130,17 +2131,17 @@
         },
         {
             "name": "guzzlehttp/psr7",
-            "version": "2.13.7",
-            "version_normalized": "2.13.7.0",
+            "version": "2.13.8",
+            "version_normalized": "2.13.8.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/guzzle/psr7.git",
-                "reference": "efbd6638fa19e42cefbe89ed4f3467ed473991bb"
+                "reference": "18359f9bc85cd6827f5dc59fc820499fc2ddd9f3"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/guzzle/psr7/zipball/efbd6638fa19e42cefbe89ed4f3467ed473991bb",
-                "reference": "efbd6638fa19e42cefbe89ed4f3467ed473991bb",
+                "url": "https://api.github.com/repos/guzzle/psr7/zipball/18359f9bc85cd6827f5dc59fc820499fc2ddd9f3",
+                "reference": "18359f9bc85cd6827f5dc59fc820499fc2ddd9f3",
                 "shasum": ""
             },
             "require": {
@@ -2164,7 +2165,8 @@
             "suggest": {
                 "laminas/laminas-httphandlerrunner": "Emit PSR-7 responses"
             },
-            "time": "2026-12-06T00:13:21+00:00",
+            "time": "2026-12-15T23:17:28+00:00",
+            "published-time": "2026-12-15T23:18:08+00:00",
             "type": "library",
             "extra": {
                 "bamarni-bin": {
@@ -2232,7 +2234,7 @@
             ],
             "support": {
                 "issues": "https://github.com/guzzle/psr7/issues",
-                "source": "https://github.com/guzzle/psr7/tree/2.13.7"
+                "source": "https://github.com/guzzle/psr7/tree/2.13.8"
             },
             "funding": [
                 {
@@ -5690,17 +5692,17 @@
         },
         {
             "name": "pontedilana/php-weasyprint",
-            "version": "2.9.0",
-            "version_normalized": "2.9.0.0",
+            "version": "2.10.1",
+            "version_normalized": "2.10.1.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/pontedilana/php-weasyprint.git",
-                "reference": "f974e909a34f807752279f6fda996e00b471a389"
+                "reference": "e491783e413a56b233399e8de27ab0a42ba5b8ff"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/pontedilana/php-weasyprint/zipball/f974e909a34f807752279f6fda996e00b471a389",
-                "reference": "f974e909a34f807752279f6fda996e00b471a389",
+                "url": "https://api.github.com/repos/pontedilana/php-weasyprint/zipball/e491783e413a56b233399e8de27ab0a42ba5b8ff",
+                "reference": "e491783e413a56b233399e8de27ab0a42ba5b8ff",
                 "shasum": ""
             },
             "require": {
@@ -5715,7 +5717,8 @@
                 "phpstan/phpstan-phpunit": "^2",
                 "phpunit/phpunit": "^9.6"
             },
-            "time": "2026-11-30T11:39:30+00:00",
+            "time": "2026-12-21T00:20:11+00:00",
+            "published-time": "2026-12-21T00:20:17+00:00",
             "type": "library",
             "installation-source": "dist",
             "autoload": {
@@ -5741,7 +5744,7 @@
             ],
             "support": {
                 "issues": "https://github.com/pontedilana/php-weasyprint/issues",
-                "source": "https://github.com/pontedilana/php-weasyprint/tree/2.9.0"
+                "source": "https://github.com/pontedilana/php-weasyprint/tree/2.10.1"
             },
             "funding": [
                 {
@@ -7472,17 +7475,17 @@
         },
         {
             "name": "symfony/mailer",
-            "version": "v8.1.14",
-            "version_normalized": "8.1.14.0",
+            "version": "v8.1.15",
+            "version_normalized": "8.1.15.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/mailer.git",
-                "reference": "e6bd8b129575cf97f5b191c9940aaadac45a1125"
+                "reference": "ea806921effd40ebd06303d16c7a237567e61424"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/mailer/zipball/e6bd8b129575cf97f5b191c9940aaadac45a1125",
-                "reference": "e6bd8b129575cf97f5b191c9940aaadac45a1125",
+                "url": "https://api.github.com/repos/symfony/mailer/zipball/ea806921effd40ebd06303d16c7a237567e61424",
+                "reference": "ea806921effd40ebd06303d16c7a237567e61424",
                 "shasum": ""
             },
             "require": {
@@ -7500,10 +7503,12 @@
             "require-dev": {
                 "symfony/console": "^7.4|^8.0",
                 "symfony/http-client": "^7.4|^8.0",
+                "symfony/http-kernel": "^7.4|^8.0",
                 "symfony/messenger": "^7.4|^8.0",
                 "symfony/twig-bridge": "^7.4|^8.0"
             },
-            "time": "2026-12-10T11:03:41+00:00",
+            "time": "2026-12-15T18:49:40+00:00",
+            "published-time": "2026-12-16T08:34:47+00:00",
             "type": "library",
             "installation-source": "dist",
             "autoload": {
@@ -7531,7 +7536,7 @@
             "description": "Helps sending emails",
             "homepage": "https://symfony.com",
             "support": {
-                "source": "https://github.com/symfony/mailer/tree/v8.1.14"
+                "source": "https://github.com/symfony/mailer/tree/v8.1.15"
             },
             "funding": [
                 {
@@ -8599,23 +8604,24 @@
         },
         {
             "name": "symfony/process",
-            "version": "v7.4.26",
-            "version_normalized": "7.4.26.0",
+            "version": "v7.4.27",
+            "version_normalized": "7.4.27.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/process.git",
-                "reference": "1896d3ad5212d058d68fde0b9b135ada6d327d33"
+                "reference": "78d3d82468c38702c3ab14afdb5429cf24a5f7c4"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/process/zipball/1896d3ad5212d058d68fde0b9b135ada6d327d33",
-                "reference": "1896d3ad5212d058d68fde0b9b135ada6d327d33",
+                "url": "https://api.github.com/repos/symfony/process/zipball/78d3d82468c38702c3ab14afdb5429cf24a5f7c4",
+                "reference": "78d3d82468c38702c3ab14afdb5429cf24a5f7c4",
                 "shasum": ""
             },
             "require": {
                 "php": ">=8.2"
             },
-            "time": "2026-12-08T08:52:26+00:00",
+            "time": "2026-12-15T16:27:27+00:00",
+            "published-time": "2026-12-16T08:29:38+00:00",
             "type": "library",
             "installation-source": "dist",
             "autoload": {
@@ -8643,7 +8649,7 @@
             "description": "Executes commands in sub-processes",
             "homepage": "https://symfony.com",
             "support": {
-                "source": "https://github.com/symfony/process/tree/v7.4.26"
+                "source": "https://github.com/symfony/process/tree/v7.4.27"
             },
             "funding": [
                 {
@@ -9542,17 +9548,17 @@
         },
         {
             "name": "wikimedia/smash-pig",
-            "version": "v1.2.11.3",
-            "version_normalized": "1.2.11.3",
+            "version": "v1.2.11.4",
+            "version_normalized": "1.2.11.4",
             "source": {
                 "type": "git",
                 "url": "https://github.com/wikimedia/wikimedia-fundraising-SmashPig.git",
-                "reference": "6c46a51caa146a3ac1c948d418e030bc8f5e97c2"
+                "reference": "f4779d2ea1c057ece05b38c1f53c2196edbfa32d"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/wikimedia/wikimedia-fundraising-SmashPig/zipball/6c46a51caa146a3ac1c948d418e030bc8f5e97c2",
-                "reference": "6c46a51caa146a3ac1c948d418e030bc8f5e97c2",
+                "url": "https://api.github.com/repos/wikimedia/wikimedia-fundraising-SmashPig/zipball/f4779d2ea1c057ece05b38c1f53c2196edbfa32d",
+                "reference": "f4779d2ea1c057ece05b38c1f53c2196edbfa32d",
                 "shasum": ""
             },
             "require": {
@@ -9578,7 +9584,8 @@
                 "php-parallel-lint/php-parallel-lint": "^1.2",
                 "phpunit/phpunit": "^9"
             },
-            "time": "2026-12-21T14:38:00+00:00",
+            "time": "2026-12-23T20:15:42+00:00",
+            "published-time": "2026-12-23T21:46:34+00:00",
             "type": "library",
             "installation-source": "source",
             "autoload": {
@@ -9643,7 +9650,7 @@
                 "payments"
             ],
             "support": {
-                "source": "https://github.com/wikimedia/wikimedia-fundraising-SmashPig/tree/v1.2.11.3"
+                "source": "https://github.com/wikimedia/wikimedia-fundraising-SmashPig/tree/v1.2.11.4"
             },
             "install-path": "../wikimedia/smash-pig"
         },

@@ -45,6 +45,13 @@ abstract class AbstractGenerator implements GeneratorInterface, LoggerAwareInter
     private ?string $binary = null;
 
     /**
+     * Weak references, so the shutdown handler does not keep generators alive.
+     *
+     * @var array<int, \WeakReference<self>>
+     */
+    private static array $instances = [];
+
+    /**
      * @param array<string, bool|int|string|array|null> $options
      * @param array<string, mixed>|null                 $env
      *
@@ -73,9 +80,18 @@ abstract class AbstractGenerator implements GeneratorInterface, LoggerAwareInter
         $this->setOptions($options);
         $this->env = empty($env) ? null : $env;
 
-        if (\is_callable([$this, 'removeTemporaryFiles'])) {
-            \register_shutdown_function([$this, 'removeTemporaryFiles']);
+        if ([] === self::$instances) {
+            \register_shutdown_function(static function(): void {
+                foreach (self::$instances as $reference) {
+                    $generator = $reference->get();
+                    if (null !== $generator) {
+                        $generator->removeTemporaryFiles();
+                    }
+                }
+            });
         }
+        // Keyed by object id: PHP reuses the ids of collected objects, so dead entries get overwritten.
+        self::$instances[\spl_object_id($this)] = \WeakReference::create($this);
     }
 
     public function __destruct()
@@ -289,6 +305,9 @@ abstract class AbstractGenerator implements GeneratorInterface, LoggerAwareInter
             if (!$this->unlink($filename)) {
                 throw new \RuntimeException(\sprintf('Could not delete already existing output file \'%s\'.', $filename));
             }
+        } elseif (\is_link($filename)) {
+            // A dangling link: WeasyPrint would create the file it points to.
+            throw new \InvalidArgumentException(\sprintf('The output file \'%s\' already exists and it is a link.', $filename));
         } elseif (!$this->isDir($directory) && !$this->mkdir($directory)) {
             throw new \RuntimeException(\sprintf('The output file\'s directory \'%s\' could not be created.', $directory));
         }

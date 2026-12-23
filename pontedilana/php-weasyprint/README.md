@@ -69,17 +69,50 @@ $pdf->setOption('stylesheet', ['/path/to/first-style.css', '/path/to/second-styl
 $pdf->setOption('attachment', ['/path/to/image.png', '/path/to/logo.jpg']);
 ```
 
+Boolean flags (for example, `quiet` and `pdf-forms`) accept only `true`, `false`, or
+`null`. Other values throw an `InvalidArgumentException` when building the command,
+including during PDF generation. Callers remain responsible for validating user input.
+
+3.0 checks every option against its type: `dpi`, `jpeg-quality` and `timeout` take an
+integer, `stylesheet`, `attachment`, `attachment-relationship`, `xmp-metadata` and
+`optimize-size` a string or a list of strings, and the other options a string or a
+number. `null` turns any option off, `false` only a flag and an empty array only a
+repeatable option. Since 2.10, a value 3.0 will reject, such as
+`false` to turn off `timeout` or `'300.0'` for `dpi`, triggers a silenced
+`E_USER_DEPRECATED` you can log to find it.
+
+### Untrusted input
+
+WeasyPrint reads every file and URL it is given and embeds what it reads in the PDF.
+Never pass a user's value unchecked to:
+
+- the HTML, or the input of `generate()` and `getOutput()`: WeasyPrint fetches every
+  resource the HTML refers to, including `file://` URLs and hosts on your internal
+  network. With WeasyPrint 67 or later, restrict them with
+  `$pdf->setOption('allowed-protocols', 'http,https,data')`;
+- the output path: it decides where the PDF is written;
+- `stylesheet` and `attachment`: a value naming an existing local file is read and,
+  for `attachment`, embedded in the PDF; an `http` or `https` value is fetched by
+  WeasyPrint from any host it can reach;
+- `xmp-metadata`, `base-url`, `allowed-protocols` and `cache-folder`: they name files
+  WeasyPrint reads or writes, or change which resources it loads.
+
+Exception messages and logs hold the command and its option values: show them to
+developers, not to users.
+
 ### Allowed URL schemes
 
-Options that accept URLs (e.g. `attachment`) may be fetched server-side by the library.
-To prevent SSRF and local file disclosure, only `http` and `https` URLs are fetched by
-default; a value with any other scheme is treated as inline content instead of being
-fetched. Local files keep working through their plain filesystem path.
+`stylesheet` and `attachment` values are URLs, local files or inline content. A URL
+with an allowed scheme, `http` or `https` by default, is passed to WeasyPrint, which
+fetches it under the same rules as the HTML (`allowed-protocols`, `no-http-redirects`,
+`timeout`). A value with any other scheme is treated as inline content and saved to a
+temporary file; this includes `file://` URLs unless you allow the `file` scheme.
+Local files keep working through their plain filesystem path.
 
-If you need to fetch other schemes, pass an allow-list as the fourth constructor argument:
+If you need other schemes, pass an allow-list as the fourth constructor argument:
 
 ```php
-// Default: only http(s) URLs are fetched
+// Default: only http(s) URLs are passed to WeasyPrint
 $pdf = new Pdf('/usr/local/bin/weasyprint');
 $pdf->setOption('attachment', ['https://example.com/logo.png', '/path/to/local.png']);
 
@@ -144,6 +177,16 @@ Disabling the internal timeout in those cases avoids conflicts with higher-level
 >
 > ```php
 > $pdf->setOption('timeout', null);
+> ```
+
+> **Changing in 3.0:**
+> `setTimeout()` and `disableTimeout()` will set only the process timeout, and the
+> `timeout` option only WeasyPrint's timeout for each HTTP request. To keep both
+> limits after upgrading, set the option too:
+>
+> ```php
+> $pdf->setTimeout(30);
+> $pdf->setOption('timeout', 30);
 > ```
 
 ## Differences with Snappy
